@@ -1,0 +1,14 @@
+@font-face { font-family: 'Inter Tight'; src: url('../fontes/inter-tight.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+:root {
+  --papel: #E6E5E1; --grafite: #1D1E20; --cinza: #D9D8D4; --laranja: #FF5A1F; --azul: #1F4BFF; --branco: #FFFFFF;
+  --sobre-azul: #FFFFFF; --sobre-laranja: #1D1E20; --linha: #B9B8B3; --quieto: #5B5C5E;
+  --peso: cubic-bezier(.2, .9, .25, 1);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body { font-family: 'Inter Tight', system-ui, sans-serif; background: var(--papel); color: var(--grafite); font-weight: 500; -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+:focus-visible { outline: max(3px, .3vmin) solid currentColor; outline-offset: 3px; }
+.contraste { --papel: #FFFFFF; --grafite: #000000; --cinza: #E4E4E4; --linha: #000000; --quieto: #222222; --azul: #0B2FD0; --laranja: #FF6A2B; --sobre-laranja: #000000; }

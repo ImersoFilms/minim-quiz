@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Controle, MINIM. Quiz</title>
+<link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/base.css">
+<style>
+html, body { overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+body { display: grid; grid-template-rows: auto 1fr auto auto; gap: 2.2vh; padding: max(14px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom)); height: 100dvh; background: var(--papel); }
+body.azul { --cor: var(--azul); --sobre: var(--sobre-azul); } body.laranja { --cor: var(--laranja); --sobre: var(--sobre-laranja); }
+header { display: flex; justify-content: space-between; align-items: center; font-weight: 800; letter-spacing: -.015em; font-size: 20px; min-height: 44px; } header button { font-size: 15px; font-weight: 650; padding: 11px 15px; border-radius: 14px; background: var(--cinza); }
+.casa { display: grid; place-items: center; min-height: 0; container-type: size; }
+button { touch-action: none; }
+#bz { width: min(100cqw, 100cqh); aspect-ratio: 1; border-radius: 50%; background: color-mix(in srgb, var(--cor) calc(var(--l, .2) * 100%), #A9A8A3); box-shadow: 0 1.6vh 0 #8B8A86, 0 0 calc(var(--l, 0) * 60px) color-mix(in srgb, var(--cor) 70%, transparent); transition: transform .05s, box-shadow .05s; color: var(--sobre); font-weight: 850; font-size: 30px; letter-spacing: -.02em; }
+#bz.on { transform: translateY(1.2vh) scale(.985); box-shadow: 0 .4vh 0 #8B8A86; }
+.teclas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; } .teclas button { height: 13vh; min-height: 62px; border-radius: 20px; background: var(--grafite); color: var(--papel); font-size: 34px; font-weight: 850; } .teclas button.luz { background: var(--cor); color: var(--sobre); } .teclas button.on, .extras button.on { transform: translateY(3px); opacity: .8; }
+.extras { display: flex; justify-content: space-between; } .extras button { width: 74px; height: 74px; border-radius: 50%; background: var(--cinza); font-size: 34px; font-weight: 700; }
+#msg { align-self: center; text-align: center; font-weight: 600; max-width: 13em; }
+@media (orientation: landscape) { body { grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto; column-gap: 26px; } header { grid-column: 1 / -1; } .casa { grid-row: 2 / span 2; } .teclas { grid-template-columns: 1fr 1fr; align-content: center; } .teclas button { height: 22vh; } }
+#tapa { position: fixed; inset: 0; background: var(--papel); display: grid; align-content: center; justify-items: start; gap: 18px; padding: 28px; font-size: 19px; line-height: 1.35; } #tapa h1 { margin: 0; font-size: 46px; font-weight: 900; letter-spacing: -.028em; line-height: .95; } #tapa button { background: var(--grafite); color: var(--papel); font-weight: 750; padding: 18px 26px; border-radius: 18px; }
+</style>
+</head>
+<body>
+<header><span id="time"></span><button id="cheia">Tela cheia</button></header>
+<div class="casa"><button id="bz" data-b="0" aria-label="Buzzer"></button></div>
+<div class="teclas"><button data-b="1">A</button><button data-b="2">B</button><button data-b="3">C</button><button data-b="4">D</button></div>
+<div class="extras"><button data-b="6" aria-label="Menos, pular">−</button><span id="msg" role="status"></span><button data-b="5" aria-label="Mais, bônus">+</button></div>
+<div id="tapa"><h1 id="titulo">Conectando…</h1><p id="texto">Fique nesta página e na mesma rede Wi-Fi da TV.</p><button id="de-novo" hidden>Tentar de novo</button></div>
+<script type="module" src="js/celular.js"></script>
+</body>
+</html>

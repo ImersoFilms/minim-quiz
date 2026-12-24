@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Apresentador, MINIM. Quiz</title>
+<link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/base.css">
+<style>
+body { max-width: 560px; margin: 0 auto; min-height: 100dvh; padding: 18px 18px max(20px, env(safe-area-inset-bottom)); display: grid; grid-template-rows: auto 1fr auto; gap: 16px; font-size: 17px; line-height: 1.3; }
+.placares { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .pl { border-radius: 20px; padding: 12px 14px; display: grid; gap: 6px; } .pl.azul { background: var(--azul); color: var(--sobre-azul); } .pl.laranja { background: var(--laranja); color: var(--sobre-laranja); } .pl b { font-weight: 750; } .pl strong { font-size: 38px; font-weight: 900; letter-spacing: -.028em; line-height: 1; } .pl div { display: flex; gap: 8px; } .pl button { flex: 1; height: 44px; border-radius: 13px; background: rgba(255,255,255,.24); font-weight: 800; } .pl.laranja button { background: rgba(29,30,32,.15); }
+h1 { margin: 0; font-size: 27px; font-weight: 850; letter-spacing: -.02em; line-height: 1.06; } .et { font-weight: 650; color: var(--quieto); margin: 0 0 8px; } ol { list-style: none; margin: 14px 0; padding: 0; display: grid; gap: 7px; } li { padding: 11px 14px; border-radius: 14px; background: var(--cinza); font-weight: 600; } li.ok { background: var(--grafite); color: var(--papel); font-weight: 750; } p { margin: 0; }
+.acoes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .acoes button { min-height: 58px; border-radius: 18px; background: var(--cinza); font-weight: 750; } .acoes .g { grid-column: 1 / -1; min-height: 74px; background: var(--grafite); color: var(--papel); font-size: 22px; } button:disabled { opacity: .35; } button:active { transform: scale(.98); }
+</style>
+</head>
+<body>
+<div class="placares"><div class="pl azul"><b id="n-azul">Azul</b><strong id="p-azul">0</strong><div><button data-t="azul" data-d="-50">−50</button><button data-t="azul" data-d="50">+50</button></div></div><div class="pl laranja"><b id="n-laranja">Laranja</b><strong id="p-laranja">0</strong><div><button data-t="laranja" data-d="-50">−50</button><button data-t="laranja" data-d="50">+50</button></div></div></div>
+<main id="meio"><h1>Conectando…</h1></main>
+<div class="acoes"><button class="g" data-a="avancar">Avançar</button><button data-a="certa">Validar como certa</button><button data-a="errada">Marcar como errada</button><button data-a="pausar" id="pausar">Pausar</button><button data-a="anular">Anular pergunta</button></div>
+<script type="module">
+import { PEER, PREFIXO_SALA } from './js/opcoes.js';
+import { carregarPeer } from './js/sala.js';
+const $ = (s) => document.querySelector(s), q = new URLSearchParams(location.hash.slice(1));
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+let peer, conn, recusado = false;
+const FASES = { preparar: 'Categoria na tela', leitura: 'Lendo a pergunta', armado: 'Valendo o buzz', arbitrando: 'Valendo o buzz', erro: 'Errou', revelacao: 'Resposta na tela', aposta: 'Times apostando', final: 'Os dois respondem', fim: 'Fim de jogo' };
+function mostrar(d) {
+  if (d.tipo === 'recusado') { recusado = true; $('#meio').innerHTML = '<h1>Código antigo</h1><p>Leia de novo o QR code do apresentador na TV.</p>'; return; }
+  for (const t of ['azul', 'laranja']) { $('#n-' + t).textContent = d.nomes[t]; $('#p-' + t).textContent = d.jogo ? d.jogo.placar[t] : 0; }
+  const j = d.jogo, resp = j && !j.pausado && ['resposta', 'roubo'].includes(j.fase), vivo = j && j.fase !== 'fim';
+  $('[data-a=avancar]').disabled = !vivo || resp; $('[data-a=certa]').disabled = $('[data-a=errada]').disabled = !resp; $('[data-a=pausar]').disabled = $('[data-a=anular]').disabled = !vivo;
+  document.querySelectorAll('[data-d]').forEach(b => (b.disabled = !j)); $('#pausar').textContent = j?.pausado ? 'Continuar' : 'Pausar';
+  if (!j) { $('#meio').innerHTML = '<h1>Pronto</h1><p>Comece a partida na TV.</p>'; return; }
+  const st = j.pausado ? 'Pausado' : j.vez ? `${d.nomes[j.vez]} ${j.fase === 'roubo' ? 'pode roubar' : j.fase === 'erro' ? 'errou' : 'responde'}` : FASES[j.fase] ?? '';
+  $('#meio').innerHTML = `<p class="et">${esc(j.etapa)}. ${esc(st)}${j.resta && !j.pausado ? `, ${Math.ceil(j.resta / 1000)} s` : ''}</p>${j.fase === 'fim' ? '<h1>Fim de jogo</h1>' : `<h1>${esc(j.pergunta)}</h1><ol>${(j.alternativas ?? []).map((a, i) => `<li class="${i === j.correta ? 'ok' : ''}">${'ABCD'[i]}. ${esc(a)}</li>`).join('')}</ol><p>${esc(j.explicacao)}</p>${j.replay ? `<p class="et" style="margin-top:8px">${esc(j.replay)}</p>` : ''}`}`;
+}
+function ligar() {
+  if (recusado) return;
+  const c = conn = peer.connect(PREFIXO_SALA + q.get('sala'), { reliable: true, serialization: 'json', metadata: { papel: 'apresentador', chave: q.get('chave') } });
+  c.on('data', mostrar);
+  setTimeout(() => { if (c === conn && !c.open) { c.close(); ligar(); } }, 7000);
+  c.on('close', () => { if (c === conn && !recusado) { $('#meio').innerHTML = '<h1>Reconectando…</h1>'; setTimeout(ligar, 1500); } });
+}
+addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !conn?.open) return; if (b.dataset.a === 'anular' && !confirm('Anular esta pergunta e trocar por outra?')) return; conn.send(b.dataset.d ? { acao: 'ajustar', time: b.dataset.t, delta: Number(b.dataset.d) } : { acao: b.dataset.a }); navigator.vibrate?.(15); });
+document.querySelectorAll('button').forEach(b => (b.disabled = true));
+try {
+  await carregarPeer(); peer = new Peer({ ...PEER, debug: 0 }); peer.on('open', ligar);
+  peer.on('error', e => { if (e.type === 'peer-unavailable') { $('#meio').innerHTML = '<h1>Sala não encontrada</h1><p>Confira se o jogo está aberto na TV.</p>'; setTimeout(ligar, 3000); } else if (!conn?.open) $('#meio').innerHTML = '<h1>Não conectou</h1><p>Verifique a internet deste celular e recarregue.</p>'; });
+  navigator.wakeLock?.request('screen').catch(() => {});
+} catch (e) { $('#meio').innerHTML = `<h1>Sem conexão</h1><p>${esc(e.message)}</p>`; }
+</script>
+</body>
+</html>
