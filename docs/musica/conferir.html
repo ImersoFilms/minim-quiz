@@ -5,8 +5,10 @@ const limpo = (t) => t.replace(/\([^()]*\)|\[[^\]]*\]/g, ' ').replace(/\s+/g, ' 
 window.onYouTubeIframeAPIReady = () => { const p = new YT.Player('p', { width: 320, height: 200, events: { onError(e) { ult = e.data; }, async onReady() {
   let ids = (q.get('ids') || '').split(',').filter(Boolean), antes = 'null';
   for (const l of (q.get('l') || '').split(',').filter(Boolean)) { let n = 0, qual = ''; for (const ix of [0, 1, 3, 8, 20]) { p.cuePlaylist({ listType: 'playlist', list: l, index: ix }); for (let i = 0; i < 16; i++) { await dorme(250); const x = p.getPlaylist(); if (x && x.length && JSON.stringify(x) !== antes) { antes = JSON.stringify(x); ids.push(...x); n = x.length; qual = 'indice ' + ix; break; } } if (n) break; if (ix === 0) erros += ' [erro ' + ult + ']'; } erros += ' ' + l.slice(0, 6) + ':' + n + ' ' + qual; console.log(l, n); }
+  let L = null; if (q.has('lista')) { L = (await import('./lista.js?c=' + Date.now())).LISTA; ids = L.map(m => m.id); }
   ids = [...new Set(ids)].slice(+q.get('de') || 0, q.has('ate') ? +q.get('ate') : 80); const s = [];
   await Promise.all([0, 1, 2, 3, 4, 5].map(async k => { for (let i = k; i < ids.length; i += 6) try { const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + ids[i])); if (r.ok) { const j = await r.json(); s[i] = ids[i] + ' ' + limpo(j.title) + ' ~' + j.author_name.replace(/ - Topic|VEVO/, ''); } } catch (e) {} }));
+  if (L) { const n = (t) => t.normalize('NFD').replace(/[^a-z0-9]/gi, '').toLowerCase(); o.textContent = 'PRONTO ' + ids.length + '\n' + ids.map((id, i) => { const m = L.find(x => x.id === id); return !s[i] ? 'FALTA ' + id + ' ' + m.t : n(s[i].slice(12)).includes(n(m.t).slice(0, 12)) ? '' : 'DIFERE ' + m.t + ' <> ' + s[i]; }).filter(Boolean).join('\n'); return; }
   o.textContent = 'PRONTO ' + ids.length + erros + '\n' + s.filter(Boolean).join('\n');
 } } }); };
 </script><script src="https://www.youtube.com/iframe_api"></script>

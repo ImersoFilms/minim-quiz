@@ -41,7 +41,7 @@ function preparar() {
 }
 // O que já tocou não volta: nem como música, nem como alternativa
 let tocadas = ler('tocadas', []), passou = ler('passou', []), vistas = [];
-const nome = (x) => x.t.toLowerCase();
+const nome = (x) => x.t.normalize('NFD').replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]/gi, '').toLowerCase() || x.t;
 function anotar() {
   const m = atual(), d = dados(); if (!m) return;
   tocadas = [...tocadas.filter(x => x !== m.id), m.id].slice(-400); por('tocadas', tocadas);
@@ -117,7 +117,7 @@ const s = document.createElement('script'); s.src = 'https://www.youtube.com/ifr
 
 async function montarFila() {
   const txt = op.links.trim();
-  if (!txt) return embaralhar(LISTA.filter(m => op.genero === 'tudo' || m.g === op.genero));
+  if (!txt) return embaralhar(LISTA.filter(m => op.genero === 'tudo' || m.g === op.genero || `${m.g}:${estilo(m)}` === op.genero));
   const achadas = [...txt.matchAll(/[?&]list=([\w-]+)/g)].map(m => m[1].replace(/^VL/, ''));
   const particular = achadas.some(x => /^(LL|WL|LM)$/.test(x)), mix = achadas.some(x => /^RD(?!CLAK)/.test(x)), listas = achadas.filter(x => !/^(LL|WL|LM)$|^RD(?!CLAK)/.test(x));
   const ids = [...txt.matchAll(/(?:[?&]v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/g)].map(m => m[1]);
@@ -125,15 +125,20 @@ async function montarFila() {
   for (const list of listas) {
     montando = true;
     const antes = JSON.stringify(player.getPlaylist?.() ?? null);
-    player.cuePlaylist({ listType: 'playlist', list });
-    for (let i = 0; i < 60; i++) {
-      await new Promise(r => setTimeout(r, 250)); const l = player.getPlaylist?.();
-      if (l?.length && (JSON.stringify(l) !== antes || i > 16)) { todos.push(...l); break; }     // no começo ainda vem a lista anterior
+    // Com a 1ª faixa bloqueada o YouTube devolve a playlist vazia: tenta abrir por outra faixa
+    let achou = false;
+    for (const index of [0, 1, 2, 5, 12, 25]) {
+      player.cuePlaylist({ listType: 'playlist', list, index });
+      for (let i = 0; i < 14 && !achou; i++) {
+        await new Promise(r => setTimeout(r, 250)); const l = player.getPlaylist?.();
+        if (l?.length && (JSON.stringify(l) !== antes || i > 11)) { todos.push(...l); achou = true; }   // no começo ainda vem a lista anterior
+      }
+      if (achou) break;
     }
     montando = false;
   }
   if (!todos.length) todos = ids;
-  if (!todos.length) throw new Error(particular ? 'Músicas curtidas e Assistir mais tarde são particulares. Crie uma playlist pública ou não listada com elas.' : mix ? 'Esse link é de um Mix, que o YouTube não deixa abrir aqui. Use uma playlist normal.' : listas.length ? 'O YouTube não abriu essa playlist. Ela precisa ser pública ou não listada.' : 'Não achei link de playlist nem de vídeo aí.');
+  if (!todos.length) throw new Error(particular ? 'Músicas curtidas e Assistir mais tarde são particulares. Crie uma playlist pública ou não listada com elas.' : mix ? 'Esse link é de um Mix, que o YouTube não deixa abrir aqui. Use uma playlist normal.' : listas.length ? 'O YouTube não abriu essa playlist. Confira se ela é pública ou não listada; se for, tente outra.' : 'Não achei link de playlist nem de vídeo aí.');
   return embaralhar([...new Set(todos)].map(id => LISTA.find(m => m.id === id) ?? { id }));
 }
 
@@ -148,7 +153,7 @@ function desenhar(forca) {
     if (document.activeElement?.id === 'links') return;
     const chip = (c, v, r) => `<button data-op="${c}" data-v="${v}" aria-pressed="${String(op[c]) === String(v)}">${r}</button>`;
     meio.innerHTML = `<h1>${j.fase === 'fim' ? 'Fim de jogo. Outra?' : 'Monte a partida'}</h1><p class="q">${esc(n.azul)}: ${est.times.azul ? 'conectado' : 'sem celular'}. ${esc(n.laranja)}: ${est.times.laranja ? 'conectado' : 'sem celular'}.</p>
-      <b>Lista pronta</b><div class="chips">${chip('genero', 'tudo', 'Misturado')}${chip('genero', 'br', 'Brasil')}${chip('genero', 'inter', 'Internacional')}</div>
+      <b>Lista pronta</b><div class="chips">${chip('genero', 'tudo', 'Misturado')}${chip('genero', 'br', 'Brasil')}${chip('genero', 'inter', 'Internacional')}${chip('genero', 'br:rock', 'Rock BR')}${chip('genero', 'br:sertanejo', 'Sertanejo')}${chip('genero', 'br:pagode', 'Pagode')}${chip('genero', 'br:pop', 'Pop BR')}${chip('genero', 'inter:retro', 'Flashback')}${chip('genero', 'inter:rock', 'Rock gringo')}${chip('genero', 'inter:pop', 'Pop gringo')}</div>
       <label><b>Ou use as suas</b><textarea id="links" placeholder="Cole o link de uma playlist do YouTube, ou vários links de vídeos">${esc(op.links)}</textarea></label>
       <b>Quantas músicas</b><div class="chips">${[5, 10, 15, 20].map(x => chip('total', x, x)).join('')}</div>
       <b>Começar o trecho</b><div class="chips">${chip('inicio', 0, 'Do início')}${chip('inicio', 45, 'Aos 45 s')}</div>

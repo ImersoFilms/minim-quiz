@@ -1,4 +1,5 @@
 // Músicas prontas. Cada id foi conferido no YouTube em 24/12/2026: existe e aceita player incorporado.
+import { MAIS } from './mais.js';
 const br = 'br', inter = 'inter', natal = 'natal';
 export const LISTA = [
   ['ePjtnSPFWK8', 'Evidências', 'Chitãozinho & Xororó', br], ['zpzoG5KGaHg', 'Tempo Perdido', 'Legião Urbana', br], ['bvIMBVBRpJU', 'Pais e Filhos', 'Legião Urbana', br],
@@ -18,4 +19,4 @@ export const LISTA = [
   ['CS9OO0S5w2k', 'Y.M.C.A.', 'Village People', inter], ['4NRXx6U8ABQ', 'Blinding Lights', 'The Weeknd', inter], ['gJLIiF15wjQ', 'Wannabe', 'Spice Girls', inter],
   ['4fndeDfaWCg', 'I Want It That Way', 'Backstreet Boys', inter],
   ['CVeTf0MRB4E', 'Então É Natal', 'Simone', natal], ['E8gmARGvPlI', 'Last Christmas', 'Wham!', natal], ['aAkMkVFwAoo', 'All I Want for Christmas Is You', 'Mariah Carey', natal],
-].map(([id, t, a, g]) => ({ id, t, a, g }));
+].map(([id, t, a, g]) => ({ id, t, a, g })).concat(MAIS);
