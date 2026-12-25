@@ -26,7 +26,10 @@ async function titulo(id) {
   if (titulos.has(id)) return titulos.get(id);
   try { const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + id)}`), j = await r.json(), m = separar(j.title, j.author_name); if (m.t) titulos.set(id, m); return m.t ? m : null; } catch { return null; }
 }
-function preparar() { if (op.alt >= 0) embaralhar(fila.filter(m => !m.t && m.id !== atual()?.id)).slice(0, 4).forEach(m => titulo(m.id)); }
+function preparar() {
+  const m = atual(); if (m && !m.t) titulo(m.id).then(() => desenhar(true));
+   if (op.alt >= 0) embaralhar(fila.filter(m => !m.t && m.id !== atual()?.id)).slice(0, 4).forEach(m => titulo(m.id));
+}
 function ajuda() {
   const m = atual(), certa = dados(); if (op.alt < 0 || !m || certa.t === SEM) return null;
   const da = fila.filter(x => x.id !== m.id).map(x => x.t ? { t: x.t, a: x.a } : titulos.get(x.id)).filter(Boolean);
@@ -39,27 +42,34 @@ function dados() {
   const m = atual() ?? {}; if (m.t) return { t: m.t, a: m.a ?? '' };
   let d = {}; try { d = player.getVideoData?.() ?? {}; } catch { /* ainda carregando */ }
   if (d.video_id && d.video_id !== m.id) d = {};
-  const r = separar(d.title, d.author); return { t: r.t || SEM, a: r.a };
+  const r = d.title ? separar(d.title, d.author) : titulos.get(m.id) ?? { t: '', a: '' }; return { t: r.t || SEM, a: r.a };
 }
-function carregar() { const m = atual(); if (!pronto || !m) return; carregado = m.id; somTocando = false; tentou = false; manual = false; preparar(); player.cueVideoById({ videoId: m.id, startSeconds: Number(op.inicio) || 0 }); }
+function carregar() { const m = atual(); if (!pronto || !m) return; clearTimeout(vigia); carregado = m.id; somTocando = false; tentou = false; manual = false; preparar(); player.cueVideoById({ videoId: m.id, startSeconds: Number(op.inicio) || 0 }); }
 function adiante() { pos++; if (pos >= fila.length) { fila = embaralhar(fila); pos = 0; } por('fila', fila); por('pos', pos); carregar(); }
+function falhou(cod) {
+  tentou = false; clearTimeout(vigia);
+  const vaiPara = (t) => { falhas = 0; manual = true; desenhar(true); erro(t); };
+  if (cod === 153) return vaiPara('O YouTube recusou o player nesta página. Abra o link no Chrome, fora de outros apps.');
+  // 100, 101 e 150 são do vídeo (removido ou só no YouTube). Os outros, ou três seguidos, são do aparelho: melhor mostrar do que gastar a lista
+  if (![2, 100, 101, 150].includes(cod) || ++falhas > 2 || fila.length <= 1) return vaiPara(cod ? `O YouTube não tocou aqui (erro ${cod}). Dá para continuar abrindo a música no app.` : 'O vídeo não começou. Toque no play do próprio vídeo, ou abra a música no app.');
+  erro(`Esse vídeo não toca fora do YouTube (erro ${cod}). Já troquei por outro.`); fila.splice(pos, 1); if (pos >= fila.length) pos = 0; por('fila', fila); por('pos', pos); carregar(); desenhar(true);
+}
+let vigia = 0;
 globalThis.onYouTubeIframeAPIReady = () => {
   player = new YT.Player('player', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, origin: location.origin }, events: {
     onReady() { pronto = true; if (est?.jogo && !['lobby', 'fim'].includes(est.jogo.fase)) carregar(); desenhar(true); },
     onStateChange({ data }) {
       if (montando) return;
       if (data === 3) tentou = true;
-      if (data === 1) { somTocando = true; falhas = 0; if (['resposta', 'arbitrando'].includes(fase)) return player.pauseVideo(); if (fase === 'espera') manda('tocando', { ajuda: ajuda() }); }
+      if (data === 1) { somTocando = true; falhas = 0; manual = false; clearTimeout(vigia); if (['resposta', 'arbitrando'].includes(fase)) return player.pauseVideo(); if (fase === 'espera') manda('tocando', { ajuda: ajuda() }); }
       if (data === 2 || data === 0) { somTocando = false; if (fase === 'tocando') manda('parou'); }
       desenhar(true);
     },
     onError({ data }) {
-      if (montando || !tentou) return;                  // o player repete o erro do vídeo anterior ao trocar
-      tentou = false;
-      if (data === 153) { manual = true; desenhar(true); return erro('O YouTube recusou o player nesta página. Abra o link no Chrome, fora de outros apps.'); }
-      // 100, 101 e 150 são do vídeo (removido ou só no YouTube). Os outros, ou três seguidos, são do aparelho: melhor mostrar do que gastar a lista
-      if (![2, 100, 101, 150].includes(data) || ++falhas > 2 || fila.length <= 1) { falhas = 0; manual = true; desenhar(true); return erro(`O YouTube não tocou aqui (erro ${data}). Dá para continuar abrindo a música no app.`); }
-      erro(`Esse vídeo não toca fora do YouTube (erro ${data}). Já troquei por outro.`); fila.splice(pos, 1); if (pos >= fila.length) pos = 0; por('fila', fila); por('pos', pos); carregar(); desenhar(true);
+      if (montando) return;
+      if (tentou) return falhou(data);
+      // sem play: pode ser eco do erro do vídeo anterior. Se o título também não carregar, o vídeo não existe mais
+      const id = carregado; setTimeout(() => { if (id === carregado && !tentou && fase === 'espera' && dados().t === SEM) falhou(data); }, 1500);
     },
     onAutoplayBlocked() { erro('Toque no play do próprio vídeo para começar.'); },
   } });
@@ -134,7 +144,7 @@ addEventListener('click', async (e) => {
       break;
     case 'valendo': manda('tocando', { ajuda: ajuda() }); break;
     case 'parar': manda('parou'); break;
-    case 'tocar': tentou = true; if (carregado !== atual()?.id) { carregar(); tentou = true; } player.playVideo(); if (somTocando) manda('tocando', { ajuda: ajuda() }); break;
+    case 'tocar': tentou = true; if (carregado !== atual()?.id) { carregar(); tentou = true; } player.playVideo(); clearTimeout(vigia); vigia = setTimeout(() => { if (!somTocando && fase === 'espera') falhou(0); }, 9000); if (somTocando) manda('tocando', { ajuda: ajuda() }); break;
     case 'pausar': player.pauseVideo(); break;
     case 'pular15': player.seekTo((player.getCurrentTime?.() ?? 0) + 15, true); break;
     case 'certa': case 'errada': case 'revelar': manda(a, { musica }); break;
