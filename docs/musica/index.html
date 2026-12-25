@@ -11,17 +11,17 @@
 .porta { border-radius: calc(var(--u) * 2.4); padding: calc(var(--u) * 2); display: grid; grid-template-rows: auto 1fr auto; gap: calc(var(--u) * 1.4); min-height: 0; background: var(--cinza); transition: transform .12s; }
 .porta.azul { background: var(--azul); color: var(--sobre-azul); } .porta.laranja { background: var(--laranja); color: var(--sobre-laranja); } .porta.on { transform: scale(.97); }
 .porta input, .porta h2 { background: none; border: 0; border-radius: 0; padding: 0; font-size: 2em; font-weight: 850; letter-spacing: -.025em; color: inherit; width: 100%; }
-.casa { min-height: 0; display: grid; place-items: center; container-type: size; } .casa .qr { width: min(100cqw, 100cqh); padding: 5%; border-radius: 8%; } .casa strong { font-size: 2.4em; letter-spacing: -.03em; } .porta p { font-weight: 600; min-height: 2.5em; }
+.casa { min-height: 0; display: grid; place-items: center; } .casa .qr { width: calc(var(--u) * 22); height: calc(var(--u) * 22); padding: calc(var(--u) * 1.1); border-radius: calc(var(--u) * 1.6); } .casa .qr svg { width: calc(var(--u) * 19.8); height: calc(var(--u) * 19.8); } .casa strong { font-size: 2.4em; letter-spacing: -.03em; } .porta p { font-weight: 600; min-height: 2.5em; }
 .jogo.m { grid-template-rows: auto 1fr; } .m .centro { grid-template-columns: 1fr calc(var(--u) * 34); } .m .relogio output { font-size: calc(var(--u) * 11.5); } .m .relogio output.palavra { font-size: calc(var(--u) * 4); }
 .jogo.m.com { grid-template-rows: auto 1fr auto; } .com .centro { grid-template-columns: 1fr calc(var(--u) * 21); min-height: 0; } .com .relogio { width: calc(var(--u) * 20); } .com .relogio output { font-size: calc(var(--u) * 7); } .com .frase { --f: .72; } .com .sub { font-size: calc(var(--u) * 2.5); }
 .alt small { display: block; font-size: .72em; font-weight: 600; opacity: .72; letter-spacing: -.01em; }
 .frase { font-size: calc(var(--u) * var(--tam, 9) * var(--f, 1)); font-weight: 900; letter-spacing: -.035em; line-height: .92; text-wrap: balance; overflow-wrap: anywhere; }
 .sub { font-size: calc(var(--u) * 3); font-weight: 650; letter-spacing: -.02em; line-height: 1.15; min-height: 1.2em; }
 .jogo[data-fase=tocando] .cup { animation: pulsa .5s ease-in-out infinite alternate; } @keyframes pulsa { to { r: 42px; } }
-@media (orientation: portrait) { .portas { grid-template-columns: 1fr; } .casa { min-height: 60vw; } .m .centro { grid-template-columns: 1fr; } .m .relogio { width: 60vw; } }
+@media (orientation: portrait) { .portas { grid-template-columns: 1fr; } .casa { padding: 1em 0; } .casa .qr { width: 60vw; height: 60vw; padding: 3vw; } .casa .qr svg { width: 54vw; height: 54vw; } .m .centro { grid-template-columns: 1fr; } .m .relogio { width: 60vw; } }
 .m .meio .bt { justify-self: center; }
 /* navegadores antigos de TV */
-@supports not (width: 1cqw) { .casa .qr { width: calc(var(--u) * 24); max-width: 100%; padding: calc(var(--u) * 1.1); border-radius: calc(var(--u) * 1.6); } }
+@media (orientation: landscape) { #palco, #tela, .folha, .jogo, .fim { bottom: auto; height: calc(var(--alt, 100vh)); } }
 @supports not (width: min(1px, 2px)) { :root { --u: 1vw; } }
 @supports not (inset: 0) { #palco, #tela, .tinta, .folha, .jogo, .fim, .relogio svg { top: 0; right: 0; bottom: 0; left: 0; } }
 @supports not (aspect-ratio: 1) { .m .relogio { height: calc(var(--u) * 34); } .m.com .relogio { height: calc(var(--u) * 20); } .ganho .bola { margin-right: .3em; } }
@@ -31,11 +31,20 @@
 <div id="palco" data-tinta="nenhuma"><div class="tinta azul" aria-hidden="true"></div><div class="tinta laranja" aria-hidden="true"></div><main id="tela"><p id="carga" style="padding:2em;font-size:2em">Carregando o jogo…</p></main></div>
 <div id="avisos" role="status" aria-live="polite"></div>
 <script>
+(function () {                                  // o navegador da TV erra a altura no CSS: mede aqui e manda em pixels
+  function medir() {
+    var w = window.innerWidth, a = window.innerHeight, r = document.documentElement;
+    if (a < w * 0.4) a = Math.round(w * 9 / 16);  // altura sem sentido numa TV
+    if (a > w) { r.style.removeProperty('--u'); r.style.removeProperty('--alt'); return; }
+    r.style.setProperty('--u', Math.min(w / 100, a * 0.017778) + 'px'); r.style.setProperty('--alt', a + 'px');
+  }
+  medir(); window.addEventListener('resize', medir);
+})();
 window.globalThis = window.globalThis || window; window.MINIM_VENDOR = '../vendor/';
 if (!Object.fromEntries) Object.fromEntries = function (l) { var o = {}; Array.from(l).forEach(function (p) { o[p[0]] = p[1]; }); return o; };
 window.onerror = function (m, a, l) { var c = document.getElementById('carga'); if (c) c.textContent = 'Este navegador não abriu o jogo. Mande uma foto desta tela: ' + m + ' (' + l + ') ' + navigator.userAgent; };
 </script>
 <script src="../vendor/qrcode.js"></script>
-<script src="tv.js?v=12"></script>
+<script src="tv.js?v=13"></script>
 </body>
 </html>
