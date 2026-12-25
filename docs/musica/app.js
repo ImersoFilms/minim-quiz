@@ -1,5 +1,5 @@
 // Tela da TV: placar, buzz e revelação. O vídeo fica no celular do apresentador.
-import { Motor, TIMES, outro } from './motor.js';
+import { Motor, TIMES, outro } from './motor.js?v=5';
 import { Entradas } from '../js/entradas.js';
 import { Sala } from '../js/sala.js';
 import { Som } from '../js/som.js';
@@ -34,14 +34,14 @@ mem.por('musica.sala', { codigo: sala.codigo, chave: sala.chave });
 const link = { azul: sala.endereco('../controle.html', { time: 'azul' }), laranja: sala.endereco('../controle.html', { time: 'laranja' }), mesa: sala.endereco('mesa.html', { chave: sala.chave }) };
 
 // Mesa aberta em outra aba deste mesmo navegador (link com &local=1): dispensa a rede.
-const canal = new BroadcastChannel('mq.musica');
+const canal = globalThis.BroadcastChannel ? new BroadcastChannel('mq.musica') : { postMessage() {} };
 canal.onmessage = ({ data }) => { if (data?.mesa && data.chave === sala.chave) comando(data.mesa); };
 
 function comando(d) {
   if (!d || typeof d !== 'object') return;
   switch (d.acao) {
     case 'comecar': motor.comecar(Math.min(50, Math.max(1, Number(d.total) || 10))); break;
-    case 'tocando': motor.tocando(); break;
+    case 'tocando': motor.tocando(ajudaLimpa(d.ajuda)); break;
     case 'parou': motor.parou(); break;
     case 'certa': motor.julgar(true, limpa(d.musica)); break;
     case 'errada': motor.julgar(false, limpa(d.musica)); break;
@@ -54,10 +54,11 @@ function comando(d) {
   }
   transmitir();
 }
+const ajudaLimpa = (a) => Array.isArray(a?.lista) && a.lista.length === 4 && [0, 1, 2, 3].includes(a.correta) ? { lista: a.lista.map(limpa), correta: a.correta, atraso: Math.max(0, Number(a.atraso) || 0) } : null;
 const limpa = (m) => ({ t: String(m?.t ?? 'Música').slice(0, 120), a: String(m?.a ?? '').slice(0, 80) });
 function transmitir() {
-  const { fase, numero: n, total, placar, vez, fora, retomar, valor, replay } = motor.e;
-  const msg = { tipo: 'estado', nomes, times: Object.fromEntries(TIMES.map(t => [t, !!entradas.lugar[t]?.conectado])), jogo: { fase, numero: n, total, placar, vez, fora, retomar, valor, replay, tempo: fase === 'resposta' && !motor.e.timer } };
+  const { fase, numero: n, total, placar, vez, fora, retomar, valor, replay, abertas, correta } = motor.e;
+  const msg = { tipo: 'estado', nomes, times: Object.fromEntries(TIMES.map(t => [t, !!entradas.lugar[t]?.conectado])), jogo: { fase, numero: n, total, placar, vez, fora, retomar, valor, replay, letra: abertas ? 'ABCD'[correta] : '', tempo: fase === 'resposta' && !motor.e.timer } };
   sala.transmitir(msg); canal.postMessage({ tv: msg });
 }
 
@@ -65,7 +66,7 @@ function luzes(so) {
   const e = motor.e;
   for (const t of so ? [so] : TIMES) {
     const fx = e.fase === 'tocando' ? (e.fora.includes(t) ? FX.APAGADA : FX.RESPIRA) : e.fase === 'resposta' ? (t === e.vez ? FX.CHEIA : FX.APAGADA) : e.fase === 'fim' && t === e.campeao ? FX.VITORIA : FX.LOBBY;
-    luz(t, montar.fx(fx));
+    luz(t, montar.fx(fx), montar.teclas(e.fase === 'resposta' && e.abertas && t === e.vez ? 15 & ~e.eliminadas.reduce((m, i) => m | 1 << i, 0) : 0));
   }
 }
 motor.ouvir((tipo, d, e) => {
@@ -74,6 +75,7 @@ motor.ouvir((tipo, d, e) => {
     if (d.fase === 'revelacao' && e.resultado) luz(e.resultado.time, montar.fx(FX.ACERTO, { duracao: 2700 }));
   }
   if (tipo === 'buzz') som.tocar(`buzz-${d.time}`);
+  if (tipo === 'opcoes') som.tocar('confirma');
   if (tipo === 'erro') { som.tocar('erro'); luz(d.time, montar.fx(FX.ERRO, { duracao: 900 })); }
   if (tipo === 'tempo') som.tocar('tempo');
   if (tipo === 'revelar') som.tocar(d.resultado ? 'acerto' : 'ninguem');
@@ -107,10 +109,12 @@ function desenhar() {
   const rp = e.replay && e.vez ? (e.replay.juntos ? 'Praticamente juntos!' : `${e.replay.ms} ms mais rápido!`) : '';
   const [a, b] = { espera: e.fora.length ? [`${n(livre)}, ainda dá!`, 'A música vai continuar'] : ['Preparem-se', 'O buzzer vale quando a música tocar'],
     tocando: ['Qual é a música?', e.fora.length ? `Só ${n(livre)} pode apertar` : 'Aperte o buzzer quando souber'], arbitrando: ['Qual é a música?', ''],
-    resposta: [n(e.vez), `${e.timer ? 'Responda em voz alta.' : 'Tempo!'} ${rp}`], revelacao: [e.musica?.t ?? '', e.musica?.a ?? ''] }[e.fase];
-  tela.innerHTML = `<section class="jogo m" data-fase="${e.fase}"><div class="topo">${TIMES.map((t, i) => (i ? `<div class="meio"><b>${e.numero > e.total ? 'Desempate' : `Música ${e.numero} de ${e.total}`}</b></div>` : '') + `<div class="placar ${t}"><span class="nome">${esc(n(t))}</span><span class="pontos">${numero(e.placar[t])}</span><span class="usos">${e.fora.includes(t) ? 'errou esta' : `${e.acertos[t]} ${e.acertos[t] === 1 ? 'certa' : 'certas'}`}</span></div>`).join('')}</div>
+    resposta: [n(e.vez), `${!e.timer ? 'Tempo!' : e.abertas ? 'Aperte A, B, C ou D.' : 'Responda em voz alta.'} ${rp}`], revelacao: [e.musica?.t ?? '', e.musica?.a ?? ''] }[e.fase];
+  const tam = e.abertas ? Math.max(...e.opcoes.map(o => o.t.length)) : 0;
+  const alts = e.abertas ? `<div class="alts" style="--tam:${tam <= 26 ? 2.8 : tam <= 40 ? 2.3 : 1.8}">${e.opcoes.map((o, i) => `<div class="alt ${e.eliminadas.includes(i) ? 'fora' : ''} ${e.fase === 'revelacao' && i === e.correta ? 'certa' : ''}"><b>${'ABCD'[i]}</b><span>${esc(o.t)}<small>${esc(o.a)}</small></span></div>`).join('')}</div>` : '';
+  tela.innerHTML = `<section class="jogo m ${e.abertas ? 'com' : ''}" data-fase="${e.fase}"><div class="topo">${TIMES.map((t, i) => (i ? `<div class="meio"><b>${e.numero > e.total ? 'Desempate' : `Música ${e.numero} de ${e.total}`}</b></div>` : '') + `<div class="placar ${t}"><span class="nome">${esc(n(t))}</span><span class="pontos">${numero(e.placar[t])}</span><span class="usos">${e.fora.includes(t) ? 'errou esta' : `${e.acertos[t]} ${e.acertos[t] === 1 ? 'certa' : 'certas'}`}</span></div>`).join('')}</div>
     <div class="centro"><div class="fala">${e.fase === 'revelacao' ? `<div class="ganho">${r ? `<i class="bola ${r.time}"></i>+${r.ganho} ${esc(n(r.time))}` : 'Ninguém acertou'}</div>` : ''}${frase(a)}<div class="sub">${esc(b)}</div></div>
-    <div class="relogio"><svg viewBox="0 0 100 100"><circle class="cup" cx="50" cy="50" r="39"/><circle class="fundo" cx="50" cy="50" r="46.5"/><circle class="arco" cx="50" cy="50" r="46.5" pathLength="100" stroke-dasharray="0 200"/></svg><output></output></div></div></section>`;
+    <div class="relogio"><svg viewBox="0 0 100 100"><circle class="cup" cx="50" cy="50" r="39"/><circle class="fundo" cx="50" cy="50" r="46.5"/><circle class="arco" cx="50" cy="50" r="46.5" pathLength="100" stroke-dasharray="0 200"/></svg><output></output></div></div>${alts}</section>`;
   pintar();
 }
 function pintar() {

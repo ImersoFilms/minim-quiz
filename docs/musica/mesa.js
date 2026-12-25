@@ -9,21 +9,39 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<':
 const ler = (k, p) => { try { return JSON.parse(localStorage.getItem('mq.mesa.' + k)) ?? p; } catch { return p; } }, por = (k, v) => { try { localStorage.setItem('mq.mesa.' + k, JSON.stringify(v)); } catch { /* sem espaço */ } };
 let est = null, conn = null, peer = null, recusado = false, player = null, pronto = false, fase = null, somTocando = false, falhas = 0, tentou = false, manual = false;
 let fila = ler('fila', []), pos = ler('pos', 0), carregado = null, montando = false;
-const op = { genero: 'tudo', total: 10, inicio: 0, links: '', ...ler('op', {}) };
+const op = { genero: 'tudo', total: 10, inicio: 0, alt: 0, links: '', ...ler('op', {}) };
 const atual = () => fila[pos % Math.max(1, fila.length)];
 const manda = (acao, x = {}) => conn?.open && conn.send({ acao, ...x });
 const erro = (t) => { const e = $('#erro'); e.hidden = !t; e.textContent = t ?? ''; clearTimeout(erro.x); if (t) erro.x = setTimeout(() => (e.hidden = true), 7000); };
 
 // ---------- vídeo ----------
 const arrumar = (t) => String(t ?? '').replace(/\s*[([][^)\]]*(oficial|official|v[ií]deo|video|clipe|[aá]udio|audio|lyric|letra|hd|4k|remaster)[^)\]]*[)\]]/gi, '').replace(/\s+/g, ' ').trim();
+function separar(titulo, autor) {
+  const bruto = arrumar(titulo), p = bruto.split(/\s+[-–—]\s+/), canal = String(autor ?? '').replace(/\s*-\s*Topic$|VEVO$/i, '');
+  return p.length > 1 ? { a: p[0], t: p.slice(1).join(' - ') } : { t: bruto, a: canal };
+}
+// Alternativas erradas: de outras músicas da mesma lista; sem os títulos, das músicas prontas
+const titulos = new Map(), igual = (x, y) => x.t.toLowerCase() === y.t.toLowerCase();
+async function titulo(id) {
+  if (titulos.has(id)) return titulos.get(id);
+  try { const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + id)}`), j = await r.json(), m = separar(j.title, j.author_name); if (m.t) titulos.set(id, m); return m.t ? m : null; } catch { return null; }
+}
+function preparar() { if (op.alt >= 0) embaralhar(fila.filter(m => !m.t && m.id !== atual()?.id)).slice(0, 4).forEach(m => titulo(m.id)); }
+function ajuda() {
+  const m = atual(), certa = dados(); if (op.alt < 0 || !m || certa.t === SEM) return null;
+  const da = fila.filter(x => x.id !== m.id).map(x => x.t ? { t: x.t, a: x.a } : titulos.get(x.id)).filter(Boolean);
+  const g = m.g ?? LISTA.find(x => x.a.toLowerCase() === certa.a.toLowerCase())?.g, prontas = LISTA.filter(x => !g || x.g === g || x.g === 'natal');
+  const erradas = []; for (const x of [...embaralhar(m.g ? da.filter(d => prontas.some(p => igual(p, d))) : da), ...embaralhar(prontas), ...embaralhar(LISTA)]) if (erradas.length < 3 && !igual(x, certa) && !erradas.some(y => igual(x, y))) erradas.push({ t: x.t, a: x.a });
+  const lista = embaralhar([certa, ...erradas]); return { lista, correta: lista.indexOf(certa), atraso: op.alt * 1000 };
+}
+const SEM = 'Veja o título no vídeo';
 function dados() {
   const m = atual() ?? {}; if (m.t) return { t: m.t, a: m.a ?? '' };
   let d = {}; try { d = player.getVideoData?.() ?? {}; } catch { /* ainda carregando */ }
   if (d.video_id && d.video_id !== m.id) d = {};
-  const bruto = arrumar(d.title), p = bruto.split(/\s+[-–—]\s+/), canal = String(d.author ?? '').replace(/\s*-\s*Topic$|VEVO$/i, '');
-  return p.length > 1 ? { a: p[0], t: p.slice(1).join(' - ') } : { t: bruto || 'Veja o título no vídeo', a: canal };
+  const r = separar(d.title, d.author); return { t: r.t || SEM, a: r.a };
 }
-function carregar() { const m = atual(); if (!pronto || !m) return; carregado = m.id; somTocando = false; tentou = false; manual = false; player.cueVideoById({ videoId: m.id, startSeconds: Number(op.inicio) || 0 }); }
+function carregar() { const m = atual(); if (!pronto || !m) return; carregado = m.id; somTocando = false; tentou = false; manual = false; preparar(); player.cueVideoById({ videoId: m.id, startSeconds: Number(op.inicio) || 0 }); }
 function adiante() { pos++; if (pos >= fila.length) { fila = embaralhar(fila); pos = 0; } por('fila', fila); por('pos', pos); carregar(); }
 globalThis.onYouTubeIframeAPIReady = () => {
   player = new YT.Player('player', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, origin: location.origin }, events: {
@@ -31,7 +49,7 @@ globalThis.onYouTubeIframeAPIReady = () => {
     onStateChange({ data }) {
       if (montando) return;
       if (data === 3) tentou = true;
-      if (data === 1) { somTocando = true; falhas = 0; if (['resposta', 'arbitrando'].includes(fase)) return player.pauseVideo(); if (fase === 'espera') manda('tocando'); }
+      if (data === 1) { somTocando = true; falhas = 0; if (['resposta', 'arbitrando'].includes(fase)) return player.pauseVideo(); if (fase === 'espera') manda('tocando', { ajuda: ajuda() }); }
       if (data === 2 || data === 0) { somTocando = false; if (fase === 'tocando') manda('parou'); }
       desenhar(true);
     },
@@ -69,7 +87,7 @@ async function montarFila() {
 let chave = '';
 function desenhar(forca) {
   if (!est) return;
-  const j = est.jogo, k = JSON.stringify([j, est.times, pronto, somTocando, pos, op.genero, op.total, op.inicio]);
+  const j = est.jogo, k = JSON.stringify([j, est.times, pronto, somTocando, pos, op.genero, op.total, op.inicio, op.alt]);
   if (!forca && k === chave) return; chave = k;
   const n = est.nomes, meio = $('#meio');
   if (j.fase === 'lobby' || j.fase === 'fim') {
@@ -80,13 +98,14 @@ function desenhar(forca) {
       <label><b>Ou use as suas</b><textarea id="links" placeholder="Cole o link de uma playlist do YouTube, ou vários links de vídeos">${esc(op.links)}</textarea></label>
       <b>Quantas músicas</b><div class="chips">${[5, 10, 15, 20].map(x => chip('total', x, x)).join('')}</div>
       <b>Começar o trecho</b><div class="chips">${chip('inicio', 0, 'Do início')}${chip('inicio', 45, 'Aos 45 s')}</div>
+      <b>Alternativas A, B, C e D</b><div class="chips">${chip('alt', 0, 'Desde o início')}${chip('alt', 10, 'Após 10 s')}${chip('alt', -1, 'Sem')}</div>
       <button class="g" data-a="comecar" ${pronto ? '' : 'disabled'}>${pronto ? 'Começar' : 'Carregando o YouTube…'}</button>`;
     return;
   }
   const m = dados(), bt = (a, r, c = '', x = '') => `<button class="${c}" data-a="${a}" ${x}>${r}</button>`;
   const principal = manual && j.fase === 'espera' ? `<a class="g" href="https://www.youtube.com/watch?v=${esc(atual()?.id)}" target="_blank" rel="noopener">Abrir no YouTube</a>${bt('valendo', 'Valendo o buzz', 'g')}` : j.fase === 'espera' ? bt('tocar', j.fora.length ? 'Continuar a música' : 'Tocar', 'g') : ['tocando', 'arbitrando'].includes(j.fase) ? bt(manual ? 'parar' : 'pausar', 'Pausar', 'g')
     : j.fase === 'resposta' ? `<div class="duas">${bt('certa', 'Certa', 'sim')}${bt('errada', 'Errada', 'nao')}</div>` : bt('proxima', j.numero >= j.total && j.placar.azul !== j.placar.laranja ? 'Ver o resultado' : 'Próxima música', 'g');
-  const st = { espera: 'Pronto para tocar', tocando: 'Valendo o buzz', arbitrando: 'Valendo o buzz', resposta: `${n[j.vez]} responde, valendo ${j.valor}${j.tempo ? '. Tempo esgotado' : ''}`, revelacao: 'Resposta na TV' }[j.fase];
+  const st = { espera: 'Pronto para tocar', tocando: 'Valendo o buzz', arbitrando: 'Valendo o buzz', resposta: `${n[j.vez]} responde, valendo ${j.valor}${j.letra ? `. A certa é ${j.letra}` : ''}${j.tempo ? '. Tempo esgotado' : ''}`, revelacao: 'Resposta na TV' }[j.fase];
   meio.innerHTML = `<div><p class="q">${j.numero > j.total ? 'Desempate' : `Música ${j.numero} de ${j.total}`}. ${esc(st)}</p><h1>${esc(m.t)}</h1><p>${esc(m.a)}</p></div>${principal}
     ${j.fase !== 'revelacao' ? `<div class="duas">${bt('revelar', 'Ninguém sabe')}${bt('trocar', 'Trocar música')}</div>${['espera', 'tocando'].includes(j.fase) ? bt('pular15', 'Avançar 15 s no trecho') : ''}` : ''}
     ${['azul', 'laranja'].map(t => `<div class="pl ${t}"><span>${esc(n[t])}: ${j.placar[t]}</span><button data-t="${t}" data-d="-50">−50</button><button data-t="${t}" data-d="50">+50</button></div>`).join('')}
@@ -113,9 +132,9 @@ addEventListener('click', async (e) => {
       op.links = $('#links')?.value ?? ''; por('op', op); b.disabled = true; b.textContent = 'Montando a lista…';
       try { fila = await montarFila(); pos = 0; por('fila', fila); por('pos', 0); carregar(); manda('comecar', { total: op.total }); } catch (x) { montando = false; erro(x.message); desenhar(true); }
       break;
-    case 'valendo': manda('tocando'); break;
+    case 'valendo': manda('tocando', { ajuda: ajuda() }); break;
     case 'parar': manda('parou'); break;
-    case 'tocar': tentou = true; if (carregado !== atual()?.id) { carregar(); tentou = true; } player.playVideo(); if (somTocando) manda('tocando'); break;
+    case 'tocar': tentou = true; if (carregado !== atual()?.id) { carregar(); tentou = true; } player.playVideo(); if (somTocando) manda('tocando', { ajuda: ajuda() }); break;
     case 'pausar': player.pauseVideo(); break;
     case 'pular15': player.seekTo((player.getCurrentTime?.() ?? 0) + 15, true); break;
     case 'certa': case 'errada': case 'revelar': manda(a, { musica }); break;
