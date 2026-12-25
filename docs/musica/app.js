@@ -84,18 +84,22 @@ motor.ouvir((tipo, d, e) => {
   desenhar(); transmitir();
 });
 
-let marcado = 0; const agendar = () => { if (!marcado) marcado = requestAnimationFrame(() => { marcado = 0; if (motor.e.fase === 'lobby') desenhar(); transmitir(); }); };
+let codigos = false;
+const faltaMesa = () => sala.apresentadores.size === 0, falta = () => faltaMesa() || TIMES.some(t => !entradas.lugar[t]?.conectado);
+// partida salva reaberta (ou outro aparelho): sem apresentador, os QR codes voltam sozinhos
+setInterval(() => { faltou = motor.e.fase !== 'lobby' && motor.e.fase !== 'fim' && faltaMesa() ? faltou + 1 : 0; if (faltou === 8) { codigos = true; desenhar(); } }, 1000); let faltou = 0;
+let marcado = 0; const agendar = () => { if (!marcado) marcado = requestAnimationFrame(() => { marcado = 0; if (codigos && !falta()) codigos = false; if (motor.e.fase !== 'fim') desenhar(); transmitir(); }); };
 const qr = (u) => { const q = qrcode(0, 'M'); q.addData(u); q.make(); return `<div class="qr">${q.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div>`; };
 const frase = (t, n) => { const m = Math.max(t.length / 2.2, ...t.split(/\s+/).map(x => x.length)); return `<div class="frase" style="--tam:${n ?? (m <= 8 ? 10 : m <= 12 ? 8 : m <= 18 ? 6.2 : 4.6)}">${esc(t)}</div>`; };
 
 function desenhar() {
   const e = motor.e;
-  palco.dataset.tinta = e.fase === 'resposta' ? e.vez : e.fase === 'fim' ? e.campeao ?? 'nenhuma' : 'nenhuma';
-  if (e.fase === 'lobby') {
+  palco.dataset.tinta = codigos ? 'nenhuma' : e.fase === 'resposta' ? e.vez : e.fase === 'fim' ? e.campeao ?? 'nenhuma' : 'nenhuma';
+  if (e.fase === 'lobby' || codigos) {
     if (tela.contains(document.activeElement) && document.activeElement.dataset.nome) return;
     const aberta = sala.estado === 'aberta', corpo = (ok, u) => ok ? '<strong>Conectado</strong>' : aberta ? qr(u) : `<strong>${sala.estado === 'erro' ? 'Sem conexão' : 'Abrindo…'}</strong>`;
     const mesa = sala.apresentadores.size > 0;
-    tela.innerHTML = `<section class="folha"><header><h1>Qual é a música?</h1><div style="display:flex;gap:.6em"><a class="bt" href="../" style="text-decoration:none;color:inherit">Voltar ao Quiz</a><button class="bt cheio" data-a="som">${som.ctx ? 'Tela cheia' : 'Ligar som e tela cheia'}</button></div></header>
+    tela.innerHTML = `<section class="folha"><header><h1>Qual é a música?</h1><div style="display:flex;gap:.6em">${codigos ? '<button class="bt" data-a="lobby">Nova partida</button><button class="bt" data-a="voltar">Voltar à partida</button>' : '<a class="bt" href="../" style="text-decoration:none;color:inherit">Voltar ao Quiz</a>'}<button class="bt cheio" data-a="som">${som.ctx ? 'Tela cheia' : 'Ligar som e tela cheia'}</button></div></header>
       <div class="portas">${TIMES.map(t => { const ok = entradas.lugar[t]?.conectado; return `<div class="porta ${t}"><input data-nome="${t}" aria-label="Nome do time" maxlength="16" value="${esc(nomes[t])}"><div class="casa">${corpo(ok, link[t])}</div><p>${ok ? 'Aperte o buzzer para testar.' : 'Um celular do time lê este código.'}</p></div>`; }).join('')}
       <div class="porta"><h2>Apresentador</h2><div class="casa">${corpo(mesa, link.mesa)}</div><p>${mesa ? 'Escolha as músicas e comece pelo celular.' : 'Este celular toca o vídeo e vê a resposta.'}</p></div></div>
       <footer><p class="quieto">${sala.estado === 'erro' ? esc(sala.erro) : 'Ligue o celular do apresentador a uma caixa de som. Todos no mesmo Wi-Fi.'}</p>${sala.estado === 'erro' ? '<button class="bt cheio" data-a="abrir">Tentar de novo</button>' : ''}</footer></section>`;
@@ -112,7 +116,7 @@ function desenhar() {
     resposta: [n(e.vez), `${!e.timer ? 'Tempo!' : e.abertas ? 'Aperte A, B, C ou D.' : 'Responda em voz alta.'} ${rp}`], revelacao: [e.musica?.t ?? '', e.musica?.a ?? ''] }[e.fase];
   const tam = e.abertas ? Math.max(...e.opcoes.map(o => o.t.length)) : 0;
   const alts = e.abertas ? `<div class="alts" style="--tam:${tam <= 26 ? 2.8 : tam <= 40 ? 2.3 : 1.8}">${e.opcoes.map((o, i) => `<div class="alt ${e.eliminadas.includes(i) ? 'fora' : ''} ${e.fase === 'revelacao' && i === e.correta ? 'certa' : ''}"><b>${'ABCD'[i]}</b><span>${esc(o.t)}<small>${esc(o.a)}</small></span></div>`).join('')}</div>` : '';
-  tela.innerHTML = `<section class="jogo m ${e.abertas ? 'com' : ''}" data-fase="${e.fase}"><div class="topo">${TIMES.map((t, i) => (i ? `<div class="meio"><b>${e.numero > e.total ? 'Desempate' : `Música ${e.numero} de ${e.total}`}</b></div>` : '') + `<div class="placar ${t}"><span class="nome">${esc(n(t))}</span><span class="pontos">${numero(e.placar[t])}</span><span class="usos">${e.fora.includes(t) ? 'errou esta' : `${e.acertos[t]} ${e.acertos[t] === 1 ? 'certa' : 'certas'}`}</span></div>`).join('')}</div>
+  tela.innerHTML = `<section class="jogo m ${e.abertas ? 'com' : ''}" data-fase="${e.fase}"><div class="topo">${TIMES.map((t, i) => (i ? `<div class="meio"><b>${e.numero > e.total ? 'Desempate' : `Música ${e.numero} de ${e.total}`}</b>${falta() ? '<button class="bt" data-a="codigos">QR codes</button>' : ''}</div>` : '') + `<div class="placar ${t}"><span class="nome">${esc(n(t))}</span><span class="pontos">${numero(e.placar[t])}</span><span class="usos">${e.fora.includes(t) ? 'errou esta' : `${e.acertos[t]} ${e.acertos[t] === 1 ? 'certa' : 'certas'}`}</span></div>`).join('')}</div>
     <div class="centro"><div class="fala">${e.fase === 'revelacao' ? `<div class="ganho">${r ? `<i class="bola ${r.time}"></i>+${r.ganho} ${esc(n(r.time))}` : 'Ninguém acertou'}</div>` : ''}${frase(a)}<div class="sub">${esc(b)}</div></div>
     <div class="relogio"><svg viewBox="0 0 100 100"><circle class="cup" cx="50" cy="50" r="39"/><circle class="fundo" cx="50" cy="50" r="46.5"/><circle class="arco" cx="50" cy="50" r="46.5" pathLength="100" stroke-dasharray="0 200"/></svg><output></output></div></div>${alts}</section>`;
   pintar();
@@ -133,7 +137,8 @@ setInterval(transmitir, 2000);
 document.addEventListener('click', (ev) => {
   som.iniciar(); const a = ev.target.closest('[data-a]')?.dataset.a;
   if (a === 'som') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {}); som.tocar('confirma'); desenhar(); }
-  if (a === 'abrir') sala.abrir(); if (a === 'lobby') motor.lobby();
+  if (a === 'abrir') sala.abrir(); if (a === 'lobby') { codigos = false; motor.lobby(); }
+  if (a === 'codigos' || a === 'voltar') { codigos = a === 'codigos'; faltou = 9; desenhar(); }
 });
 document.addEventListener('input', (ev) => { const t = ev.target.dataset.nome; if (t) { nomes[t] = ev.target.value.trim() || (t === 'azul' ? 'Azul' : 'Laranja'); mem.por('nomes', nomes); transmitir(); } });
 for (const [tipo, ap] of [['keydown', true], ['keyup', false]]) document.addEventListener(tipo, (ev) => {

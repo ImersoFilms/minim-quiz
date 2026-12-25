@@ -19,12 +19,13 @@
 .sub { font-size: calc(var(--u) * 3); font-weight: 650; letter-spacing: -.02em; line-height: 1.15; min-height: 1.2em; }
 .jogo[data-fase=tocando] .cup { animation: pulsa .5s ease-in-out infinite alternate; } @keyframes pulsa { to { r: 42px; } }
 @media (orientation: portrait) { .portas { grid-template-columns: 1fr; } .casa { min-height: 60vw; } .m .centro { grid-template-columns: 1fr; } .m .relogio { width: 60vw; } }
+.m .meio .bt { justify-self: center; }
 </style>
 </head>
 <body>
 <div id="palco" data-tinta="nenhuma"><div class="tinta azul" aria-hidden="true"></div><div class="tinta laranja" aria-hidden="true"></div><main id="tela"></main></div>
 <div id="avisos" role="status" aria-live="polite"></div>
 <script src="../vendor/qrcode.js"></script>
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>
