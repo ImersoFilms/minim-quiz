@@ -130,7 +130,11 @@ function ligar() {
   c.on('close', () => { if (c === conn && !recusado) { conn = null; erro('Reconectando com a TV…'); setTimeout(ligar, 1500); } });
 }
 const acesa = () => navigator.wakeLock?.request('screen').catch(() => {}); addEventListener('pointerdown', acesa, { once: true }); document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && acesa());
-try {
+if (q.has('local')) {
+  const canal = new BroadcastChannel('mq.musica');
+  conn = { open: true, send: (d) => canal.postMessage({ mesa: d, chave: q.get('chave') }) };
+  canal.onmessage = ({ data }) => data?.tv && receber(data.tv); manda('entrou');
+} else try {
   await carregarPeer(); peer = new Peer({ ...PEER, debug: 0 }); peer.on('open', () => conn?.open || ligar());
   peer.on('disconnected', () => setTimeout(() => !peer.destroyed && peer.disconnected && peer.reconnect(), 1500));
   peer.on('error', (e) => { if (e.type === 'peer-unavailable') { erro('Não achei a TV. Confira se o jogo está aberto nela.'); setTimeout(ligar, 3000); } else if (!conn?.open) erro('Não conectou. Verifique a internet deste celular.'); });

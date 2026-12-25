@@ -33,6 +33,10 @@ const sala = new Sala({
 mem.por('musica.sala', { codigo: sala.codigo, chave: sala.chave });
 const link = { azul: sala.endereco('../controle.html', { time: 'azul' }), laranja: sala.endereco('../controle.html', { time: 'laranja' }), mesa: sala.endereco('mesa.html', { chave: sala.chave }) };
 
+// Mesa aberta em outra aba deste mesmo navegador (link com &local=1): dispensa a rede.
+const canal = new BroadcastChannel('mq.musica');
+canal.onmessage = ({ data }) => { if (data?.mesa && data.chave === sala.chave) comando(data.mesa); };
+
 function comando(d) {
   if (!d || typeof d !== 'object') return;
   switch (d.acao) {
@@ -53,7 +57,8 @@ function comando(d) {
 const limpa = (m) => ({ t: String(m?.t ?? 'Música').slice(0, 120), a: String(m?.a ?? '').slice(0, 80) });
 function transmitir() {
   const { fase, numero: n, total, placar, vez, fora, retomar, valor, replay } = motor.e;
-  sala.transmitir({ tipo: 'estado', nomes, times: Object.fromEntries(TIMES.map(t => [t, !!entradas.lugar[t]?.conectado])), jogo: { fase, numero: n, total, placar, vez, fora, retomar, valor, replay, tempo: fase === 'resposta' && !motor.e.timer } });
+  const msg = { tipo: 'estado', nomes, times: Object.fromEntries(TIMES.map(t => [t, !!entradas.lugar[t]?.conectado])), jogo: { fase, numero: n, total, placar, vez, fora, retomar, valor, replay, tempo: fase === 'resposta' && !motor.e.timer } };
+  sala.transmitir(msg); canal.postMessage({ tv: msg });
 }
 
 function luzes(so) {
