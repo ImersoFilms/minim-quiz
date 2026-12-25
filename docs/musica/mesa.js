@@ -7,7 +7,7 @@ import { LISTA } from './lista.js';
 const $ = (s) => document.querySelector(s), q = new URLSearchParams(location.hash.slice(1));
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const ler = (k, p) => { try { return JSON.parse(localStorage.getItem('mq.mesa.' + k)) ?? p; } catch { return p; } }, por = (k, v) => { try { localStorage.setItem('mq.mesa.' + k, JSON.stringify(v)); } catch { /* sem espaço */ } };
-let est = null, conn = null, peer = null, recusado = false, player = null, pronto = false, fase = null, somTocando = false, falhas = 0;
+let est = null, conn = null, peer = null, recusado = false, player = null, pronto = false, fase = null, somTocando = false, falhas = 0, tentou = false, manual = false;
 let fila = ler('fila', []), pos = ler('pos', 0), carregado = null, montando = false;
 const op = { genero: 'tudo', total: 10, inicio: 0, links: '', ...ler('op', {}) };
 const atual = () => fila[pos % Math.max(1, fila.length)];
@@ -23,22 +23,24 @@ function dados() {
   const bruto = arrumar(d.title), p = bruto.split(/\s+[-–—]\s+/), canal = String(d.author ?? '').replace(/\s*-\s*Topic$|VEVO$/i, '');
   return p.length > 1 ? { a: p[0], t: p.slice(1).join(' - ') } : { t: bruto || 'Veja o título no vídeo', a: canal };
 }
-function carregar() { const m = atual(); if (!pronto || !m) return; carregado = m.id; somTocando = false; player.cueVideoById({ videoId: m.id, startSeconds: Number(op.inicio) || 0 }); }
+function carregar() { const m = atual(); if (!pronto || !m) return; carregado = m.id; somTocando = false; tentou = false; manual = false; player.cueVideoById({ videoId: m.id, startSeconds: Number(op.inicio) || 0 }); }
 function adiante() { pos++; if (pos >= fila.length) { fila = embaralhar(fila); pos = 0; } por('fila', fila); por('pos', pos); carregar(); }
 globalThis.onYouTubeIframeAPIReady = () => {
   player = new YT.Player('player', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, origin: location.origin }, events: {
     onReady() { pronto = true; if (est?.jogo && !['lobby', 'fim'].includes(est.jogo.fase)) carregar(); desenhar(true); },
     onStateChange({ data }) {
       if (montando) return;
+      if (data === 3) tentou = true;
       if (data === 1) { somTocando = true; falhas = 0; if (['resposta', 'arbitrando'].includes(fase)) return player.pauseVideo(); if (fase === 'espera') manda('tocando'); }
       if (data === 2 || data === 0) { somTocando = false; if (fase === 'tocando') manda('parou'); }
       desenhar(true);
     },
     onError({ data }) {
-      if (montando) return;
-      if (data === 153) return erro('O YouTube recusou o player nesta página. Abra o link no Chrome, fora de outros apps.');
+      if (montando || !tentou) return;                  // o player repete o erro do vídeo anterior ao trocar
+      tentou = false;
+      if (data === 153) { manual = true; desenhar(true); return erro('O YouTube recusou o player nesta página. Abra o link no Chrome, fora de outros apps.'); }
       // 100, 101 e 150 são do vídeo (removido ou só no YouTube). Os outros, ou três seguidos, são do aparelho: melhor mostrar do que gastar a lista
-      if (![2, 100, 101, 150].includes(data) || ++falhas > 2 || fila.length <= 1) { falhas = 0; return erro(`O YouTube não tocou este vídeo (erro ${data}). Veja a mensagem no player, ou toque em Trocar música.`); }
+      if (![2, 100, 101, 150].includes(data) || ++falhas > 2 || fila.length <= 1) { falhas = 0; manual = true; desenhar(true); return erro(`O YouTube não tocou aqui (erro ${data}). Dá para continuar abrindo a música no app.`); }
       erro(`Esse vídeo não toca fora do YouTube (erro ${data}). Já troquei por outro.`); fila.splice(pos, 1); if (pos >= fila.length) pos = 0; por('fila', fila); por('pos', pos); carregar(); desenhar(true);
     },
     onAutoplayBlocked() { erro('Toque no play do próprio vídeo para começar.'); },
@@ -82,7 +84,7 @@ function desenhar(forca) {
     return;
   }
   const m = dados(), bt = (a, r, c = '', x = '') => `<button class="${c}" data-a="${a}" ${x}>${r}</button>`;
-  const principal = j.fase === 'espera' ? bt('tocar', j.fora.length ? 'Continuar a música' : 'Tocar', 'g') : ['tocando', 'arbitrando'].includes(j.fase) ? bt('pausar', 'Pausar', 'g')
+  const principal = manual && j.fase === 'espera' ? `<a class="g" href="https://www.youtube.com/watch?v=${esc(atual()?.id)}" target="_blank" rel="noopener">Abrir no YouTube</a>${bt('valendo', 'Valendo o buzz', 'g')}` : j.fase === 'espera' ? bt('tocar', j.fora.length ? 'Continuar a música' : 'Tocar', 'g') : ['tocando', 'arbitrando'].includes(j.fase) ? bt(manual ? 'parar' : 'pausar', 'Pausar', 'g')
     : j.fase === 'resposta' ? `<div class="duas">${bt('certa', 'Certa', 'sim')}${bt('errada', 'Errada', 'nao')}</div>` : bt('proxima', j.numero >= j.total && j.placar.azul !== j.placar.laranja ? 'Ver o resultado' : 'Próxima música', 'g');
   const st = { espera: 'Pronto para tocar', tocando: 'Valendo o buzz', arbitrando: 'Valendo o buzz', resposta: `${n[j.vez]} responde, valendo ${j.valor}${j.tempo ? '. Tempo esgotado' : ''}`, revelacao: 'Resposta na TV' }[j.fase];
   meio.innerHTML = `<div><p class="q">${j.numero > j.total ? 'Desempate' : `Música ${j.numero} de ${j.total}`}. ${esc(st)}</p><h1>${esc(m.t)}</h1><p>${esc(m.a)}</p></div>${principal}
@@ -95,8 +97,8 @@ function receber(d) {
   const antes = fase; est = d; fase = d.jogo.fase;
   if (pronto && fase !== antes) {
     if (['arbitrando', 'resposta', 'fim', 'lobby'].includes(fase)) player.pauseVideo?.();
-    if (fase === 'espera' && d.jogo.retomar && antes === 'resposta') player.playVideo();       // o outro time ouve mais um pouco
-    if (fase === 'revelacao') player.playVideo();
+    if (fase === 'espera' && d.jogo.retomar && antes === 'resposta' && !manual) player.playVideo();       // o outro time ouve mais um pouco
+    if (fase === 'revelacao' && !manual) player.playVideo();
     if (fase === 'espera' && !antes) carregar();
   }
   desenhar();
@@ -111,7 +113,9 @@ addEventListener('click', async (e) => {
       op.links = $('#links')?.value ?? ''; por('op', op); b.disabled = true; b.textContent = 'Montando a lista…';
       try { fila = await montarFila(); pos = 0; por('fila', fila); por('pos', 0); carregar(); manda('comecar', { total: op.total }); } catch (x) { montando = false; erro(x.message); desenhar(true); }
       break;
-    case 'tocar': if (carregado !== atual()?.id) carregar(); player.playVideo(); if (somTocando) manda('tocando'); break;
+    case 'valendo': manda('tocando'); break;
+    case 'parar': manda('parou'); break;
+    case 'tocar': tentou = true; if (carregado !== atual()?.id) { carregar(); tentou = true; } player.playVideo(); if (somTocando) manda('tocando'); break;
     case 'pausar': player.pauseVideo(); break;
     case 'pular15': player.seekTo((player.getCurrentTime?.() ?? 0) + 15, true); break;
     case 'certa': case 'errada': case 'revelar': manda(a, { musica }); break;
