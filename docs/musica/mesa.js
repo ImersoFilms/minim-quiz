@@ -12,8 +12,16 @@ let est = null, conn = null, peer = null, recusado = false, player = null, pront
 let fila = ler('fila', []), pos = ler('pos', 0), carregado = null, montando = false;
 const op = { genero: 'tudo', total: 10, inicio: 0, alt: 0, onde: 'pagina', links: '', ...ler('op', {}) };
 const atual = () => fila[pos % Math.max(1, fila.length)];
-const manda = (acao, x = {}) => conn?.open && conn.send({ acao, ...x });
-const erro = (t) => { const e = $('#erro'); e.hidden = !t; e.textContent = t ?? ''; clearTimeout(erro.x); if (t) erro.x = setTimeout(() => (e.hidden = true), 7000); };
+// A TV fala a cada 2 s. Sem ouvir a TV há pouco, o comando espera na fila em vez de se perder
+let ouvi = 0, espera = [];
+const manda = (acao, x = {}) => {
+  const d = { acao, ...x };
+  if (conn?.open && performance.now() - ouvi < 5000) return conn.send(d);
+  if (acao === 'entrou') return conn?.open && conn.send(d);
+  espera = [...espera.filter(e => e.d.acao !== acao), { d, t: performance.now() }]; erro('Reconectando com a TV…');
+};
+const escoar = () => { const l = espera.filter(e => performance.now() - e.t < 25000); espera = []; l.forEach(e => conn.send(e.d)); };
+const erro = (t) => { const e = $('#erro'); e.hidden = !t; e.textContent = t ?? ''; clearTimeout(erro.x); if (t) erro.x = setTimeout(() => (e.hidden = true), 9000); };
 
 // ---------- vídeo ----------
 const arrumar = (t) => { const b = String(t ?? ''), c = b.replace(/\([^()]*\)|\[[^\]]*\]/g, ' ').replace(/\b(clipe|v[ií]deo|[aá]udio) oficial\b|\b(ao vivo|legendado|com letra|full hd|hd|hq|4k)\b(?=\W*$)/gi, ' ').replace(/[\s\-–—|]+$/, ''); return (c.trim() || b).replace(/\s+/g, ' ').trim(); };
@@ -66,7 +74,7 @@ function dados() {
   const r = d.title ? separar(d.title, d.author) : titulos.get(m.id) ?? { t: '', a: '' }; return { t: r.t || SEM, a: r.a };
 }
 function carregar() { const m = atual(); if (!pronto || !m) return; clearTimeout(vigia); carregado = m.id; somTocando = false; tentou = false; manual = op.onde === 'app'; propaganda = false; preparar(); player.cueVideoById({ videoId: m.id, startSeconds: Number(op.inicio) || 0 }); }
-function adiante() { anotar(); pos++; if (pos >= fila.length) { fila = embaralhar(fila); pos = 0; } por('fila', fila); por('pos', pos); carregar(); }
+function adiante() { anotar(); pos++; if (pos >= fila.length) pos = 0; por('fila', fila); por('pos', pos); carregar(); }
 function falhou(cod) {
   tentou = false; clearTimeout(vigia);
   const vaiPara = (t) => { falhas = 0; manual = true; desenhar(true); erro(t); };
@@ -110,17 +118,22 @@ const s = document.createElement('script'); s.src = 'https://www.youtube.com/ifr
 async function montarFila() {
   const txt = op.links.trim();
   if (!txt) return embaralhar(LISTA.filter(m => op.genero === 'tudo' || m.g === op.genero));
-  const listas = [...txt.matchAll(/[?&]list=([\w-]+)/g)].map(m => m[1]).filter(x => !/^RD/.test(x));
+  const achadas = [...txt.matchAll(/[?&]list=([\w-]+)/g)].map(m => m[1].replace(/^VL/, ''));
+  const particular = achadas.some(x => /^(LL|WL|LM)$/.test(x)), mix = achadas.some(x => /^RD(?!CLAK)/.test(x)), listas = achadas.filter(x => !/^(LL|WL|LM)$|^RD(?!CLAK)/.test(x));
   const ids = [...txt.matchAll(/(?:[?&]v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/g)].map(m => m[1]);
   let todos = listas.length ? [] : ids;
   for (const list of listas) {
     montando = true;
+    const antes = JSON.stringify(player.getPlaylist?.() ?? null);
     player.cuePlaylist({ listType: 'playlist', list });
-    for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 250)); const l = player.getPlaylist?.(); if (l?.length && player.getPlaylistId?.() !== undefined ? player.getPlaylistId() === list || i > 8 : l?.length) { todos.push(...l); break; } }
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, 250)); const l = player.getPlaylist?.();
+      if (l?.length && (JSON.stringify(l) !== antes || i > 16)) { todos.push(...l); break; }     // no começo ainda vem a lista anterior
+    }
     montando = false;
   }
   if (!todos.length) todos = ids;
-  if (!todos.length) throw new Error('Não achei músicas nesse link. A playlist precisa ser pública ou não listada.');
+  if (!todos.length) throw new Error(particular ? 'Músicas curtidas e Assistir mais tarde são particulares. Crie uma playlist pública ou não listada com elas.' : mix ? 'Esse link é de um Mix, que o YouTube não deixa abrir aqui. Use uma playlist normal.' : listas.length ? 'O YouTube não abriu essa playlist. Ela precisa ser pública ou não listada.' : 'Não achei link de playlist nem de vídeo aí.');
   return embaralhar([...new Set(todos)].map(id => LISTA.find(m => m.id === id) ?? { id }));
 }
 
@@ -155,6 +168,7 @@ function desenhar(forca) {
 }
 function receber(d) {
   if (d.tipo === 'recusado') { recusado = true; $('#meio').innerHTML = '<h1>Código antigo</h1><p>Leia de novo o QR code do apresentador na TV.</p>'; return; }
+  ouvi = performance.now(); if (espera.length) { escoar(); erro(null); }
   const antes = fase; est = d; fase = d.jogo.fase;
   if (pronto && fase !== antes) {
     if (['arbitrando', 'resposta', 'fim', 'lobby'].includes(fase)) player.pauseVideo?.();
@@ -172,7 +186,7 @@ addEventListener('click', async (e) => {
   switch (a) {
     case 'comecar':
       op.links = $('#links')?.value ?? ''; por('op', op); b.disabled = true; b.textContent = 'Montando a lista…';
-      try { fila = await montarFila(); const novas = fila.filter(m => !tocadas.includes(m.id)); if (novas.length < op.total) { tocadas = tocadas.filter(x => !fila.some(m => m.id === x)); por('tocadas', tocadas); } else fila = [...novas, ...fila.filter(m => !novas.includes(m))]; pos = 0; por('fila', fila); por('pos', 0); carregar(); manda('comecar', { total: op.total }); } catch (x) { montando = false; erro(x.message); desenhar(true); }
+      try { fila = await montarFila(); const novas = fila.filter(m => !tocadas.includes(m.id)); fila = [...novas, ...fila.filter(m => !novas.includes(m)).sort((x, y) => tocadas.indexOf(x.id) - tocadas.indexOf(y.id))]; pos = 0; por('fila', fila); por('pos', 0); carregar(); manda('comecar', { total: op.total }); } catch (x) { montando = false; document.activeElement?.blur?.(); desenhar(true); erro(x.message); }
       break;
     case 'valendo': manda('tocando', { ajuda: ajuda() }); break;
     case 'parar': manda('parou'); break;
@@ -188,12 +202,24 @@ addEventListener('click', async (e) => {
 addEventListener('input', (e) => { if (e.target.id === 'links') { op.links = e.target.value; por('op', op); } });
 
 // ---------- conexão ----------
+let ligando = 0;
 function ligar() {
-  if (recusado) return;
+  if (recusado || !peer || peer.destroyed) return;
+  if (peer.disconnected) { peer.reconnect(); return; }               // 'open' chama ligar de novo
+  ligando = performance.now();
   const c = conn = peer.connect(PREFIXO_SALA + q.get('sala'), { reliable: true, serialization: 'json', metadata: { papel: 'apresentador', chave: q.get('chave') } });
-  c.on('data', receber);
-  setTimeout(() => { if (c === conn && !c.open) { c.close(); ligar(); } }, 7000);
-  c.on('close', () => { if (c === conn && !recusado) { conn = null; erro('Reconectando com a TV…'); setTimeout(ligar, 1500); } });
+  if (!c) return;
+  c.on('data', (d) => c === conn && receber(d));
+  c.on('open', () => { ouvi = ouvi || 1; });
+  c.on('close', () => { if (c === conn) conn = null; });
+}
+// Voltou de outro app, trocou de rede, caiu: se a TV calou por 6 s, começa outra conexão
+function vigiar() {
+  if (recusado || document.visibilityState !== 'visible') return;
+  const t = performance.now(); if (t - ouvi < 6000 || t - ligando < 6000) return;
+  if (est) erro('Reconectando com a TV…');
+  const velha = conn; conn = null; try { velha?.close(); } catch { /* já caiu */ }
+  ligar();
 }
 const acesa = () => navigator.wakeLock?.request('screen').catch(() => {}); addEventListener('pointerdown', acesa, { once: true }); document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && acesa());
 if (q.has('local')) {
@@ -201,8 +227,8 @@ if (q.has('local')) {
   conn = { open: true, send: (d) => canal.postMessage({ mesa: d, chave: q.get('chave') }) };
   canal.onmessage = ({ data }) => data?.tv && receber(data.tv); manda('entrou');
 } else try {
-  await carregarPeer(); peer = new Peer({ ...PEER, debug: 0 }); peer.on('open', () => conn?.open || ligar());
+  await carregarPeer(); peer = new Peer({ ...PEER, debug: 0 }); peer.on('open', () => conn?.open || ligar()); setInterval(vigiar, 1000);
   peer.on('disconnected', () => setTimeout(() => !peer.destroyed && peer.disconnected && peer.reconnect(), 1500));
-  peer.on('error', (e) => { if (e.type === 'peer-unavailable') { erro('Não achei a TV. Confira se o jogo está aberto nela.'); setTimeout(ligar, 3000); } else if (!conn?.open) erro('Não conectou. Verifique a internet deste celular.'); });
+  peer.on('error', (e) => { if (e.type === 'peer-unavailable') { erro('Não achei a TV. Confira se o jogo está aberto nela.'); } else if (!conn?.open) erro('Não conectou. Verifique a internet deste celular.'); });
 } catch (e) { erro(e.message); }
 globalThis.mesa = { get fila() { return fila; }, get pos() { return pos; }, get player() { return player; }, get est() { return est; } };
