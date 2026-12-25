@@ -7,7 +7,7 @@ import { LISTA } from './lista.js';
 const $ = (s) => document.querySelector(s), q = new URLSearchParams(location.hash.slice(1));
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const ler = (k, p) => { try { return JSON.parse(localStorage.getItem('mq.mesa.' + k)) ?? p; } catch { return p; } }, por = (k, v) => { try { localStorage.setItem('mq.mesa.' + k, JSON.stringify(v)); } catch { /* sem espaço */ } };
-let est = null, conn = null, peer = null, recusado = false, player = null, pronto = false, fase = null, somTocando = false;
+let est = null, conn = null, peer = null, recusado = false, player = null, pronto = false, fase = null, somTocando = false, falhas = 0;
 let fila = ler('fila', []), pos = ler('pos', 0), carregado = null, montando = false;
 const op = { genero: 'tudo', total: 10, inicio: 0, links: '', ...ler('op', {}) };
 const atual = () => fila[pos % Math.max(1, fila.length)];
@@ -30,15 +30,16 @@ globalThis.onYouTubeIframeAPIReady = () => {
     onReady() { pronto = true; if (est?.jogo && !['lobby', 'fim'].includes(est.jogo.fase)) carregar(); desenhar(true); },
     onStateChange({ data }) {
       if (montando) return;
-      if (data === 1) { somTocando = true; if (['resposta', 'arbitrando'].includes(fase)) return player.pauseVideo(); if (fase === 'espera') manda('tocando'); }
+      if (data === 1) { somTocando = true; falhas = 0; if (['resposta', 'arbitrando'].includes(fase)) return player.pauseVideo(); if (fase === 'espera') manda('tocando'); }
       if (data === 2 || data === 0) { somTocando = false; if (fase === 'tocando') manda('parou'); }
       desenhar(true);
     },
     onError({ data }) {
       if (montando) return;
       if (data === 153) return erro('O YouTube recusou o player nesta página. Abra o link no Chrome, fora de outros apps.');
-      if (fila.length <= 1) return erro('Este vídeo não toca fora do YouTube. Escolha outra lista.');
-      erro('Esse vídeo não toca fora do YouTube. Já troquei por outro.'); fila.splice(pos, 1); if (pos >= fila.length) pos = 0; por('fila', fila); por('pos', pos); carregar(); desenhar(true);
+      // 100, 101 e 150 são do vídeo (removido ou só no YouTube). Os outros, ou três seguidos, são do aparelho: melhor mostrar do que gastar a lista
+      if (![2, 100, 101, 150].includes(data) || ++falhas > 2 || fila.length <= 1) { falhas = 0; return erro(`O YouTube não tocou este vídeo (erro ${data}). Veja a mensagem no player, ou toque em Trocar música.`); }
+      erro(`Esse vídeo não toca fora do YouTube (erro ${data}). Já troquei por outro.`); fila.splice(pos, 1); if (pos >= fila.length) pos = 0; por('fila', fila); por('pos', pos); carregar(); desenhar(true);
     },
     onAutoplayBlocked() { erro('Toque no play do próprio vídeo para começar.'); },
   } });
