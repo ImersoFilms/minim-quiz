@@ -326,4 +326,6 @@ Eo-KmOd3i7s Bye Bye Bye|NSYNC
 PT2_F-1esPk Closer|The Chainsmokers
 09R8_2nJtjg Sugar|Maroon 5`,
 };
+// Onde começar (em segundos) quando a introdução do clipe passa dos 45 s de sempre. Valores aproximados
+export const COMECO = { sOnqjkJTMaA: 290, h_D3VFfhvs4: 150, F2AitTPI5U0: 135, oRdxUFDoQe0: 75, '8SbUC-UaAxE': 100, '1G4isv_Fylg': 75, v2AC41dglnM: 75, 'CD-E-LDc384': 75, izGwDsrQ1eQ: 60, '9jK-NcRmVcw': 70, TvnYmWpD_T8: 60, KQ6zr6kCPj8: 100, E8gmARGvPlI: 60, ktvTqknDobU: 75, '1w7OgIMMRc4': 60, lDK9QqIzhwk: 60, '79fzeNUqQbQ': 60 };
 export const MAIS = Object.entries(G).flatMap(([k, v]) => v.split('\n').map(x => { const [g, e] = k.split(':'), [t, a] = x.slice(12).split('|'); return { id: x.slice(0, 11), t, a, g, e }; }));

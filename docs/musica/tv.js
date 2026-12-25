@@ -603,9 +603,9 @@
     });
   }
   var Sala = class {
-    constructor({ guardada, aoMudar, aoControle, aoApresentador, ocupado }) {
+    constructor({ guardada, aoMudar, aoControle, aoApresentador, ocupado, aoNome }) {
       var _a3, _b;
-      Object.assign(this, { aoMudar, aoControle, aoApresentador, ocupado });
+      Object.assign(this, { aoMudar, aoControle, aoApresentador, ocupado, aoNome });
       this.codigo = (_a3 = guardada == null ? void 0 : guardada.codigo) != null ? _a3 : codigo(6);
       this.chave = (_b = guardada == null ? void 0 : guardada.chave) != null ? _b : codigo(10);
       this.estado = "fechada";
@@ -707,7 +707,14 @@
           c.encerrar();
           conn.close();
         };
-        conn.on("data", (d) => c.receber(d));
+        conn.on("data", (d) => {
+          var _a4, _b;
+          if (typeof d !== "string") return c.receber(d);
+          try {
+            (_b = this.aoNome) == null ? void 0 : _b.call(this, m.time, c, String((_a4 = JSON.parse(d).nome) != null ? _a4 : ""));
+          } catch (e) {
+          }
+        });
         const fim = () => c.conectado && c.aoDesconectar();
         conn.on("close", fim);
         conn.on("error", fim);
@@ -971,7 +978,14 @@
   var aj = { efeitos: 0.8, suave: false, contraste: false, ...mem.ler("ajustes", {}) };
   document.documentElement.classList.toggle("contraste", aj.contraste);
   $("#palco").classList.toggle("suave", aj.suave);
-  var nomes = { azul: "Azul", laranja: "Laranja", ...mem.ler("nomes", {}) };
+  var daTv = { azul: "Azul", laranja: "Laranja", ...mem.ler("nomes", {}) };
+  var quem = mem.ler("musica.quem", {});
+  var nomes = {};
+  var nomear = (t) => {
+    var _a3;
+    nomes[t] = ((_a3 = quem[t]) == null ? void 0 : _a3.nome) && !quem[t].tv ? quem[t].nome : daTv[t];
+  };
+  TIMES.forEach(nomear);
   var som = new Som({ musica: 0.3, efeitos: aj.efeitos });
   var palco = $("#palco");
   var tela = $("#tela");
@@ -1010,11 +1024,21 @@
       entradas.ocupar(t, c);
       setTimeout(() => entradas.aoVoltar(t, c), 80);
     },
+    aoNome(t, c, bruto) {
+      var _a3;
+      const nome = bruto.replace(/\s+/g, " ").trim().slice(0, 16), ap = c.aparelho;
+      if (entradas.lugar[t] !== c || ((_a3 = quem[t]) == null ? void 0 : _a3.ap) === ap && quem[t].nome === nome) return;
+      quem[t] = { ap, nome };
+      mem.por("musica.quem", quem);
+      nomear(t);
+      desenhar();
+      transmitir();
+    },
     aoApresentador: comando,
     aoMudar: () => agendar()
   });
   mem.por("musica.sala", { codigo: sala.codigo, chave: sala.chave });
-  var link = { azul: sala.endereco("../controle.html", { time: "azul" }), laranja: sala.endereco("../controle.html", { time: "laranja" }), mesa: sala.endereco("mesa.html", { chave: sala.chave }) };
+  var link = { azul: sala.endereco("../controle.html", { time: "azul", nome: 1 }), laranja: sala.endereco("../controle.html", { time: "laranja", nome: 1 }), mesa: sala.endereco("mesa.html", { chave: sala.chave }) };
   var canal = globalThis.BroadcastChannel ? new BroadcastChannel("mq.musica") : { postMessage() {
   } };
   canal.onmessage = ({ data }) => {
@@ -1144,7 +1168,7 @@
       tela.innerHTML = '<section class="folha"><header><h1>Qual é a música?</h1><div style="display:flex;gap:.6em">'.concat(codigos ? '<button class="bt" data-a="lobby">Nova partida</button><button class="bt" data-a="voltar">Voltar à partida</button>' : '<a class="bt" href="../" style="text-decoration:none;color:inherit">Voltar ao Quiz</a>', '<button class="bt cheio" data-a="som">').concat(som.ctx ? "Tela cheia" : "Ligar som e tela cheia", '</button></div></header>\n      <div class="portas">').concat(TIMES.map((t) => {
         var _a4;
         const ok = (_a4 = entradas.lugar[t]) == null ? void 0 : _a4.conectado;
-        return '<div class="porta '.concat(t, '"><input data-nome="').concat(t, '" aria-label="Nome do time" maxlength="16" value="').concat(esc(nomes[t]), '"><div class="casa">').concat(corpo(ok, link[t]), "</div><p>").concat(ok ? "Aperte o buzzer para testar." : "Um celular do time lê este código.", "</p></div>");
+        return '<div class="porta '.concat(t, '"><input data-nome="').concat(t, '" ').concat(nomes[t].length > 11 ? 'style="font-size:1.5em"' : "", ' aria-label="Nome do time" maxlength="16" value="').concat(esc(nomes[t]), '"><div class="casa">').concat(corpo(ok, link[t]), "</div><p>").concat(ok ? "Aperte o buzzer para testar." : "Leia com o celular e escreva seu nome.", "</p></div>");
       }).join(""), '\n      <div class="porta"><h2>Apresentador</h2><div class="casa">').concat(corpo(mesa, link.mesa), "</div><p>").concat(mesa ? "Escolha as músicas e comece pelo celular." : "Este celular toca o vídeo e vê a resposta.", '</p></div></div>\n      <footer><p class="quieto">').concat(sala.estado === "erro" ? "".concat(esc(sala.erro), " (").concat(navegador, ")") : "Ligue o celular do apresentador a uma caixa de som. Todos no mesmo Wi-Fi.", "</p>").concat(sala.estado === "erro" ? '<button class="bt cheio" data-a="abrir">Tentar de novo</button>' : "", "</footer></section>");
       return;
     }
@@ -1215,8 +1239,13 @@
   document.addEventListener("input", (ev) => {
     const t = ev.target.dataset.nome;
     if (t) {
-      nomes[t] = ev.target.value.trim() || (t === "azul" ? "Azul" : "Laranja");
-      mem.por("nomes", nomes);
+      daTv[t] = ev.target.value.trim() || (t === "azul" ? "Azul" : "Laranja");
+      mem.por("nomes", daTv);
+      if (quem[t]) {
+        quem[t].tv = true;
+        mem.por("musica.quem", quem);
+      }
+      nomear(t);
       transmitir();
     }
   });

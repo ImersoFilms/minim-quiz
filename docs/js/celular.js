@@ -7,12 +7,27 @@ const $ = (s) => document.querySelector(s);
 const q = new URLSearchParams(location.hash.slice(1));
 const time = q.get('time') === 'laranja' ? 'laranja' : 'azul', sala = q.get('sala');
 document.body.classList.add(time);
-$('#time').textContent = time === 'azul' ? 'Time Azul' : 'Time Laranja';
 let aparelho; try { aparelho = sessionStorage.mqAparelho ??= Math.random().toString(36).slice(2); } catch { aparelho = Math.random().toString(36).slice(2); }
 
 const local = (ms = performance.now()) => Math.floor(ms * 1000) % 4294967296;      // relógio de 32 bits, como no ESP32
 let conn = null, seq = 0, rodada = 0, mascara = 0, suave = false, historico = [], peer = null, espera = 1000, vivo = 0;
 const enviar = (b) => { if (conn?.open) conn.send(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); };
+
+// ---------- nome ----------
+// Só pergunta quando o jogo aceita (&nome=1 no QR code). A TV ignora o mesmo nome repetido, então dá para reenviar a cada conexão
+const guarda = (onde, k, v) => { try { return v === undefined ? globalThis[onde].getItem(k) : globalThis[onde].setItem(k, v); } catch { return null; } };
+const pedeNome = q.has('nome'), doTime = time === 'azul' ? 'Time Azul' : 'Time Laranja', chaveNome = `mqNome.${sala}.${time}`;
+let nome = pedeNome ? guarda('sessionStorage', chaveNome) : null;
+const enviarNome = () => { if (nome !== null && conn?.open) conn.send(JSON.stringify({ nome })); };
+function cabecalho() { const b = $('#time'); b.textContent = nome || doTime; b.disabled = !pedeNome; if (pedeNome) b.append(Object.assign(document.createElement('small'), { textContent: 'Trocar nome' })); }
+function perguntar() { $('#nome').value = nome ?? guarda('localStorage', 'mqNome') ?? ''; $('#quem').hidden = false; }
+$('#time').onclick = perguntar;
+$('#quem').onsubmit = (e) => {
+  e.preventDefault(); nome = $('#nome').value.replace(/\s+/g, ' ').trim().slice(0, 16);
+  guarda('sessionStorage', chaveNome, nome); if (nome) guarda('localStorage', 'mqNome', nome);
+  $('#nome').blur(); $('#quem').hidden = true; cabecalho(); enviarNome(); acesa();
+};
+cabecalho(); if (pedeNome && sala && nome === null) perguntar();
 
 // ---------- luz ----------
 let base = { fx: FX.LOBBY, t0: 0 }, temp = null, pendente = null;
@@ -82,11 +97,11 @@ let trava; async function acesa() { try { if (!trava || trava.released) trava = 
 // ---------- conexão ----------
 let parar = false;
 function tapar(titulo, texto, botao) { $('#tapa').hidden = false; $('#titulo').textContent = titulo; $('#texto').textContent = texto; $('#de-novo').hidden = !botao; }
-function recusado() { parar = true; tapar('Time ocupado', 'Outro controle já está neste time. Desconecte-o na tela de controles da TV.', true); }
+function recusado() { parar = true; $('#quem').hidden = true; tapar('Time ocupado', 'Outro controle já está neste time. Desconecte-o na tela de controles da TV.', true); }
 function ligar() {
   if (parar) return;
   const c = conn = peer.connect(PREFIXO_SALA + sala, { reliable: true, serialization: 'raw', metadata: { papel: 'controle', time, aparelho } });
-  c.on('open', () => { if (c !== conn) return; espera = 1000; vivo = performance.now(); $('#tapa').hidden = true; seq = (seq + 1) & 0xffff; enviar(montar.status(seq, local(), 0, 255, 0, 0)); acesa(); });
+  c.on('open', () => { if (c !== conn) return; espera = 1000; vivo = performance.now(); $('#tapa').hidden = true; seq = (seq + 1) & 0xffff; enviar(montar.status(seq, local(), 0, 255, 0, 0)); enviarNome(); acesa(); });
   c.on('data', d => c === conn && comando(d));
   c.on('close', () => c === conn && caiu());
   c.on('error', () => c === conn && !c.open && caiu());

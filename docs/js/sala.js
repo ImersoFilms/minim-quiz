@@ -16,8 +16,8 @@ export function carregarPeer() {
 }
 
 export class Sala {
-  constructor({ guardada, aoMudar, aoControle, aoApresentador, ocupado }) {
-    Object.assign(this, { aoMudar, aoControle, aoApresentador, ocupado });
+  constructor({ guardada, aoMudar, aoControle, aoApresentador, ocupado, aoNome }) {
+    Object.assign(this, { aoMudar, aoControle, aoApresentador, ocupado, aoNome });
     this.codigo = guardada?.codigo ?? codigo(6);
     this.chave = guardada?.chave ?? codigo(10);
     this.estado = 'fechada'; this.erro = null; this.apresentadores = new Set();
@@ -71,7 +71,7 @@ export class Sala {
       });
       c.aparelho = m.aparelho;
       c.fechar = () => { c.encerrar(); conn.close(); };
-      conn.on('data', d => c.receber(d));
+      conn.on('data', d => { if (typeof d !== 'string') return c.receber(d); try { this.aoNome?.(m.time, c, String(JSON.parse(d).nome ?? '')); } catch { /* texto que não é do jogo */ } });
       const fim = () => c.conectado && c.aoDesconectar();
       conn.on('close', fim); conn.on('error', fim);
       conn.on('iceStateChanged', s => { if (s === 'disconnected' || s === 'failed') fim(); else if (s === 'connected' && !c.conectado && conn.open) c.aoConectar(); });

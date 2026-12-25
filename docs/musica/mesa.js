@@ -3,6 +3,7 @@ import { PEER, PREFIXO_SALA } from '../js/opcoes.js';
 import { carregarPeer } from '../js/sala.js';
 import { embaralhar } from '../js/banco.js';
 import { LISTA } from './lista.js';
+import { COMECO } from './mais.js';
 import { NOMES, estilo } from './nomes.js';
 
 const $ = (s) => document.querySelector(s), q = new URLSearchParams(location.hash.slice(1));
@@ -10,7 +11,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<':
 const ler = (k, p) => { try { return JSON.parse(localStorage.getItem('mq.mesa.' + k)) ?? p; } catch { return p; } }, por = (k, v) => { try { localStorage.setItem('mq.mesa.' + k, JSON.stringify(v)); } catch { /* sem espaço */ } };
 let est = null, conn = null, peer = null, recusado = false, player = null, pronto = false, fase = null, somTocando = false, falhas = 0, tentou = false, manual = false;
 let fila = ler('fila', []), pos = ler('pos', 0), carregado = null, montando = false;
-const op = { genero: 'tudo', total: 10, inicio: 0, alt: 0, onde: 'pagina', links: '', ...ler('op', {}) };
+const op = { genero: 'tudo', total: 10, trecho: 'pular', alt: 0, onde: 'pagina', links: '', ...ler('op', {}) };
+let avanco = 0;                                 // 'Avançar 15 s' tocado antes da música
+const comeco = () => (op.trecho === 'pular' ? COMECO[atual()?.id] ?? 45 : 0) + avanco, relogio = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const atual = () => fila[pos % Math.max(1, fila.length)];
 // A TV fala a cada 2 s. Sem ouvir a TV há pouco, o comando espera na fila em vez de se perder
 let ouvi = 0, espera = [];
@@ -73,7 +76,9 @@ function dados() {
   if (d.video_id && d.video_id !== m.id) d = {};
   const r = d.title ? separar(d.title, d.author) : titulos.get(m.id) ?? { t: '', a: '' }; return { t: r.t || SEM, a: r.a };
 }
-function carregar() { const m = atual(); if (!pronto || !m) return; clearTimeout(vigia); carregado = m.id; somTocando = false; tentou = false; manual = op.onde === 'app'; propaganda = false; preparar(); player.cueVideoById({ videoId: m.id, startSeconds: Number(op.inicio) || 0 }); }
+function carregar() { const m = atual(); if (!pronto || !m) return; clearTimeout(vigia); carregado = m.id; somTocando = false; tentou = false; manual = op.onde === 'app'; propaganda = false; avanco = 0; preparar(); player.cueVideoById({ videoId: m.id, startSeconds: comeco() }); }
+// Ainda não tocou: aqui o seekTo daria play e contaria do zero, então recarrega em outro ponto
+const novinha = () => fase === 'espera' && !somTocando && ![1, 2, 3].includes(player?.getPlayerState?.());
 function adiante() { anotar(); pos++; if (pos >= fila.length) pos = 0; por('fila', fila); por('pos', pos); carregar(); }
 function falhou(cod) {
   tentou = false; clearTimeout(vigia);
@@ -146,7 +151,7 @@ async function montarFila() {
 let chave = '';
 function desenhar(forca) {
   if (!est) return;
-  const j = est.jogo, k = JSON.stringify([j, est.times, pronto, somTocando, pos, op.genero, op.total, op.inicio, op.alt, op.onde, propaganda, manual]);
+  const j = est.jogo, k = JSON.stringify([j, est.times, pronto, somTocando, pos, op.genero, op.total, op.trecho, avanco, op.alt, op.onde, propaganda, manual]);
   if (!forca && k === chave) return; chave = k;
   const n = est.nomes, meio = $('#meio');
   if (j.fase === 'lobby' || j.fase === 'fim') {
@@ -156,18 +161,18 @@ function desenhar(forca) {
       <b>Lista pronta</b><div class="chips">${chip('genero', 'tudo', 'Misturado')}${chip('genero', 'br', 'Brasil')}${chip('genero', 'inter', 'Internacional')}${chip('genero', 'br:rock', 'Rock BR')}${chip('genero', 'br:sertanejo', 'Sertanejo')}${chip('genero', 'br:pagode', 'Pagode')}${chip('genero', 'br:pop', 'Pop BR')}${chip('genero', 'inter:retro', 'Flashback')}${chip('genero', 'inter:rock', 'Rock gringo')}${chip('genero', 'inter:pop', 'Pop gringo')}</div>
       <label><b>Ou use as suas</b><textarea id="links" placeholder="Cole o link de uma playlist do YouTube, ou vários links de vídeos">${esc(op.links)}</textarea></label>
       <b>Quantas músicas</b><div class="chips">${[5, 10, 15, 20].map(x => chip('total', x, x)).join('')}</div>
-      <b>Começar o trecho</b><div class="chips">${chip('inicio', 0, 'Do início')}${chip('inicio', 45, 'Aos 45 s')}</div>
+      <b>Começar o trecho</b><div class="chips">${chip('trecho', 'pular', 'Pular a introdução')}${chip('trecho', 'zero', 'Do início')}</div>
       <b>Alternativas A, B, C e D</b><div class="chips">${chip('alt', 0, 'Desde o início')}${chip('alt', 10, 'Após 10 s')}${chip('alt', -1, 'Sem')}</div>
       <b>Tocar a música</b><div class="chips">${chip('onde', 'pagina', 'Nesta página')}${chip('onde', 'app', 'No app do YouTube')}</div>
       <button class="g" data-a="comecar" ${pronto ? '' : 'disabled'}>${pronto ? 'Começar' : 'Carregando o YouTube…'}</button>`;
     return;
   }
   const m = dados(), bt = (a, r, c = '', x = '') => `<button class="${c}" data-a="${a}" ${x}>${r}</button>`;
-  const principal = manual && j.fase === 'espera' ? `<a class="g" href="https://www.youtube.com/watch?v=${esc(atual()?.id)}${op.inicio ? `&t=${op.inicio}s` : ''}" target="_blank" rel="noopener">Abrir no YouTube</a>${bt('valendo', 'Valendo o buzz', 'g')}` : propaganda && j.fase === 'espera' ? bt('valendo', 'A música já começou', 'g') : j.fase === 'espera' ? bt('tocar', j.fora.length ? 'Continuar a música' : 'Tocar', 'g') : ['tocando', 'arbitrando'].includes(j.fase) ? bt(manual ? 'parar' : 'pausar', 'Pausar', 'g')
+  const principal = manual && j.fase === 'espera' ? `<a class="g" href="https://www.youtube.com/watch?v=${esc(atual()?.id)}${comeco() ? `&t=${comeco()}s` : ''}" target="_blank" rel="noopener">Abrir no YouTube</a>${bt('valendo', 'Valendo o buzz', 'g')}` : propaganda && j.fase === 'espera' ? bt('valendo', 'A música já começou', 'g') : j.fase === 'espera' ? bt('tocar', j.fora.length ? 'Continuar a música' : 'Tocar', 'g') : ['tocando', 'arbitrando'].includes(j.fase) ? bt(manual ? 'parar' : 'pausar', 'Pausar', 'g')
     : j.fase === 'resposta' ? `<div class="duas">${bt('certa', 'Certa', 'sim')}${bt('errada', 'Errada', 'nao')}</div>` : bt('proxima', j.numero >= j.total && j.placar.azul !== j.placar.laranja ? 'Ver o resultado' : 'Próxima música', 'g');
   const st = { espera: propaganda ? 'Anúncio: espere ou pule. Só vale quando a música começar' : 'Pronto para tocar', tocando: 'Valendo o buzz', arbitrando: 'Valendo o buzz', resposta: `${n[j.vez]} responde, valendo ${j.valor}${j.letra ? `. A certa é ${j.letra}` : ''}${j.tempo ? '. Tempo esgotado' : ''}${manual ? '. Pause no YouTube' : ''}`, revelacao: 'Resposta na TV' }[j.fase];
   meio.innerHTML = `<div><p class="q">${j.numero > j.total ? 'Desempate' : `Música ${j.numero} de ${j.total}`}. ${esc(st)}</p><h1>${esc(m.t)}</h1><p>${esc(m.a)}</p></div>${principal}
-    ${j.fase !== 'revelacao' ? `<div class="duas">${bt('revelar', 'Ninguém sabe')}${bt('trocar', 'Trocar música')}</div>${['espera', 'tocando'].includes(j.fase) ? bt('pular15', 'Avançar 15 s no trecho') : ''}` : ''}
+    ${j.fase !== 'revelacao' ? `<div class="duas">${bt('revelar', 'Ninguém sabe')}${bt('trocar', 'Trocar música')}</div>${['espera', 'tocando'].includes(j.fase) ? bt('pular15', novinha() ? `Avançar 15 s (começa em ${relogio(comeco())})` : 'Avançar 15 s no trecho') : ''}` : ''}
     ${['azul', 'laranja'].map(t => `<div class="pl ${t}"><span>${esc(n[t])}: ${j.placar[t]}</span><button data-t="${t}" data-d="-50">−50</button><button data-t="${t}" data-d="50">+50</button></div>`).join('')}
     ${bt('encerrar', 'Encerrar partida')}`;
 }
@@ -185,7 +190,7 @@ function receber(d) {
 }
 addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
-  if (b.dataset.op) { op[b.dataset.op] = ['genero', 'onde'].includes(b.dataset.op) ? b.dataset.v : Number(b.dataset.v); if (b.dataset.op === 'genero') { op.links = ''; } por('op', op); return desenhar(true); }
+  if (b.dataset.op) { op[b.dataset.op] = ['genero', 'onde', 'trecho'].includes(b.dataset.op) ? b.dataset.v : Number(b.dataset.v); if (b.dataset.op === 'genero') { op.links = ''; } por('op', op); return desenhar(true); }
   if (b.dataset.d) return manda('ajustar', { time: b.dataset.t, delta: Number(b.dataset.d) });
   navigator.vibrate?.(15); const musica = dados();
   switch (a) {
@@ -197,7 +202,7 @@ addEventListener('click', async (e) => {
     case 'parar': manda('parou'); break;
     case 'tocar': tentou = true; if (carregado !== atual()?.id) { carregar(); tentou = true; } player.playVideo(); clearTimeout(vigia); vigia = setTimeout(() => { if (!somTocando && fase === 'espera') falhou(0); }, 20000); if (somTocando) esperarMusica(); break;
     case 'pausar': player.pauseVideo(); break;
-    case 'pular15': player.seekTo((player.getCurrentTime?.() ?? 0) + 15, true); break;
+    case 'pular15': if (novinha()) { avanco += 15; if (!manual) player.cueVideoById({ videoId: atual().id, startSeconds: comeco() }); desenhar(true); break; } player.seekTo((player.getCurrentTime?.() ?? 0) + 15, true); break;
     case 'certa': case 'errada': case 'revelar': manda(a, { musica }); break;
     case 'proxima': player.pauseVideo(); manda('proxima'); adiante(); break;
     case 'trocar': player.pauseVideo(); manda('trocar'); adiante(); desenhar(true); break;

@@ -10,7 +10,9 @@ import { $, esc, numero } from '../js/telas.js';
 const mem = { ler(k, p) { try { return JSON.parse(localStorage.getItem('mq.' + k)) ?? p; } catch { return p; } }, por(k, v) { try { v === null ? localStorage.removeItem('mq.' + k) : localStorage.setItem('mq.' + k, JSON.stringify(v)); } catch { /* sem espaço */ } } };
 const aj = { efeitos: 0.8, suave: false, contraste: false, ...mem.ler('ajustes', {}) };
 document.documentElement.classList.toggle('contraste', aj.contraste); $('#palco').classList.toggle('suave', aj.suave);
-const nomes = { azul: 'Azul', laranja: 'Laranja', ...mem.ler('nomes', {}) };
+// Nome escrito na TV vale para os dois jogos; o que vem do celular vale só aqui, até alguém escrever outro na TV
+const daTv = { azul: 'Azul', laranja: 'Laranja', ...mem.ler('nomes', {}) }, quem = mem.ler('musica.quem', {}), nomes = {};
+const nomear = (t) => { nomes[t] = quem[t]?.nome && !quem[t].tv ? quem[t].nome : daTv[t]; }; TIMES.forEach(nomear);
 const som = new Som({ musica: 0.3, efeitos: aj.efeitos }), palco = $('#palco'), tela = $('#tela');
 const avisar = (t, ms = 3500) => { const d = document.createElement('div'); d.textContent = t; $('#avisos').append(d); setTimeout(() => d.remove(), ms); };
 const salvo = mem.ler('musica.partida', null);
@@ -28,10 +30,15 @@ const sala = new Sala({
   guardada: mem.ler('musica.sala', null),
   ocupado: (t, a) => { const c = entradas.lugar[t]; return !!c && c.conectado && c.aparelho !== a; },
   aoControle(t, c) { entradas.ocupar(t, c); setTimeout(() => entradas.aoVoltar(t, c), 80); },
+  aoNome(t, c, bruto) {
+    const nome = bruto.replace(/\s+/g, ' ').trim().slice(0, 16), ap = c.aparelho;
+    if (entradas.lugar[t] !== c || (quem[t]?.ap === ap && quem[t].nome === nome)) return;
+    quem[t] = { ap, nome }; mem.por('musica.quem', quem); nomear(t); desenhar(); transmitir();
+  },
   aoApresentador: comando, aoMudar: () => agendar(),
 });
 mem.por('musica.sala', { codigo: sala.codigo, chave: sala.chave });
-const link = { azul: sala.endereco('../controle.html', { time: 'azul' }), laranja: sala.endereco('../controle.html', { time: 'laranja' }), mesa: sala.endereco('mesa.html', { chave: sala.chave }) };
+const link = { azul: sala.endereco('../controle.html', { time: 'azul', nome: 1 }), laranja: sala.endereco('../controle.html', { time: 'laranja', nome: 1 }), mesa: sala.endereco('mesa.html', { chave: sala.chave }) };
 
 // Mesa aberta em outra aba deste mesmo navegador (link com &local=1): dispensa a rede.
 const canal = globalThis.BroadcastChannel ? new BroadcastChannel('mq.musica') : { postMessage() {} };
@@ -101,7 +108,7 @@ function desenhar() {
     const aberta = sala.estado === 'aberta', corpo = (ok, u) => ok ? '<strong>Conectado</strong>' : aberta ? qr(u) : `<strong>${sala.estado === 'erro' ? 'Sem conexão' : 'Abrindo…'}</strong>`;
     const mesa = sala.apresentadores.size > 0;
     tela.innerHTML = `<section class="folha"><header><h1>Qual é a música?</h1><div style="display:flex;gap:.6em">${codigos ? '<button class="bt" data-a="lobby">Nova partida</button><button class="bt" data-a="voltar">Voltar à partida</button>' : '<a class="bt" href="../" style="text-decoration:none;color:inherit">Voltar ao Quiz</a>'}<button class="bt cheio" data-a="som">${som.ctx ? 'Tela cheia' : 'Ligar som e tela cheia'}</button></div></header>
-      <div class="portas">${TIMES.map(t => { const ok = entradas.lugar[t]?.conectado; return `<div class="porta ${t}"><input data-nome="${t}" aria-label="Nome do time" maxlength="16" value="${esc(nomes[t])}"><div class="casa">${corpo(ok, link[t])}</div><p>${ok ? 'Aperte o buzzer para testar.' : 'Um celular do time lê este código.'}</p></div>`; }).join('')}
+      <div class="portas">${TIMES.map(t => { const ok = entradas.lugar[t]?.conectado; return `<div class="porta ${t}"><input data-nome="${t}" ${nomes[t].length > 11 ? 'style="font-size:1.5em"' : ''} aria-label="Nome do time" maxlength="16" value="${esc(nomes[t])}"><div class="casa">${corpo(ok, link[t])}</div><p>${ok ? 'Aperte o buzzer para testar.' : 'Leia com o celular e escreva seu nome.'}</p></div>`; }).join('')}
       <div class="porta"><h2>Apresentador</h2><div class="casa">${corpo(mesa, link.mesa)}</div><p>${mesa ? 'Escolha as músicas e comece pelo celular.' : 'Este celular toca o vídeo e vê a resposta.'}</p></div></div>
       <footer><p class="quieto">${sala.estado === 'erro' ? `${esc(sala.erro)} (${navegador})` : 'Ligue o celular do apresentador a uma caixa de som. Todos no mesmo Wi-Fi.'}</p>${sala.estado === 'erro' ? '<button class="bt cheio" data-a="abrir">Tentar de novo</button>' : ''}</footer></section>`;
     return;
@@ -143,7 +150,7 @@ document.addEventListener('click', (ev) => {
   if (a === 'abrir') sala.abrir(); if (a === 'lobby') { codigos = false; motor.lobby(); }
   if (a === 'codigos' || a === 'voltar') { codigos = a === 'codigos'; faltou = 9; desenhar(); }
 });
-document.addEventListener('input', (ev) => { const t = ev.target.dataset.nome; if (t) { nomes[t] = ev.target.value.trim() || (t === 'azul' ? 'Azul' : 'Laranja'); mem.por('nomes', nomes); transmitir(); } });
+document.addEventListener('input', (ev) => { const t = ev.target.dataset.nome; if (t) { daTv[t] = ev.target.value.trim() || (t === 'azul' ? 'Azul' : 'Laranja'); mem.por('nomes', daTv); if (quem[t]) { quem[t].tv = true; mem.por('musica.quem', quem); } nomear(t); transmitir(); } });
 for (const [tipo, ap] of [['keydown', true], ['keyup', false]]) document.addEventListener(tipo, (ev) => {
   if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.target.closest?.('input')) return;
   if (ap) som.iniciar(); if (ap && ev.code === 'KeyF') document.documentElement.requestFullscreen?.().catch(() => {});
