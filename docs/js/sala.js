@@ -9,8 +9,8 @@ export function carregarPeer() {
   if (globalThis.Peer) return Promise.resolve();
   return new Promise((ok, erro) => {
     const s = document.createElement('script');
-    s.src = new URL('../vendor/peerjs.min.js', import.meta.url);
-    s.onload = ok; s.onerror = () => erro(new Error('Não foi possível carregar o módulo de conexão.'));
+    s.src = globalThis.MINIM_VENDOR ? globalThis.MINIM_VENDOR + 'peerjs.tv.js' : new URL('../vendor/peerjs.min.js', import.meta.url);
+    s.onload = () => (globalThis.Peer ? ok() : erro(new Error('O navegador não aceitou o módulo de conexão.'))); s.onerror = () => erro(new Error('Não foi possível carregar o módulo de conexão.'));
     document.head.append(s);
   });
 }
@@ -33,10 +33,12 @@ export class Sala {
 
   async abrir() {
     if (['abrindo', 'aberta'].includes(this.estado)) return;
+    if (typeof RTCPeerConnection === 'undefined') return this.mudar('erro', 'Este navegador não consegue falar com os celulares (sem WebRTC).');
     this.mudar('abrindo');
     try { await carregarPeer(); } catch (e) { return this.mudar('erro', e.message); }
     const p = (this.peer = new Peer(PREFIXO_SALA + this.codigo, { ...PEER, debug: 0 }));
-    p.on('open', () => this.mudar('aberta'));
+    const limite = setTimeout(() => { if (this.peer === p && this.estado === 'abrindo') { p.destroy(); this.mudar('erro', 'O servidor de pareamento não respondeu. Confira a internet da TV.'); } }, 15000);
+    p.on('open', () => { clearTimeout(limite); this.mudar('aberta'); });
     p.on('connection', c => this.receber(c));
     p.on('disconnected', () => { if (!p.destroyed) setTimeout(() => !p.destroyed && p.disconnected && p.reconnect(), 2000); });
     p.on('error', e => {

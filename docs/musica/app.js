@@ -1,5 +1,5 @@
 // Tela da TV: placar, buzz e revelação. O vídeo fica no celular do apresentador.
-import { Motor, TIMES, outro } from './motor.js?v=5';
+import { Motor, TIMES, outro } from './motor.js';
 import { Entradas } from '../js/entradas.js';
 import { Sala } from '../js/sala.js';
 import { Som } from '../js/som.js';
@@ -103,7 +103,7 @@ function desenhar() {
     tela.innerHTML = `<section class="folha"><header><h1>Qual é a música?</h1><div style="display:flex;gap:.6em">${codigos ? '<button class="bt" data-a="lobby">Nova partida</button><button class="bt" data-a="voltar">Voltar à partida</button>' : '<a class="bt" href="../" style="text-decoration:none;color:inherit">Voltar ao Quiz</a>'}<button class="bt cheio" data-a="som">${som.ctx ? 'Tela cheia' : 'Ligar som e tela cheia'}</button></div></header>
       <div class="portas">${TIMES.map(t => { const ok = entradas.lugar[t]?.conectado; return `<div class="porta ${t}"><input data-nome="${t}" aria-label="Nome do time" maxlength="16" value="${esc(nomes[t])}"><div class="casa">${corpo(ok, link[t])}</div><p>${ok ? 'Aperte o buzzer para testar.' : 'Um celular do time lê este código.'}</p></div>`; }).join('')}
       <div class="porta"><h2>Apresentador</h2><div class="casa">${corpo(mesa, link.mesa)}</div><p>${mesa ? 'Escolha as músicas e comece pelo celular.' : 'Este celular toca o vídeo e vê a resposta.'}</p></div></div>
-      <footer><p class="quieto">${sala.estado === 'erro' ? esc(sala.erro) : 'Ligue o celular do apresentador a uma caixa de som. Todos no mesmo Wi-Fi.'}</p>${sala.estado === 'erro' ? '<button class="bt cheio" data-a="abrir">Tentar de novo</button>' : ''}</footer></section>`;
+      <footer><p class="quieto">${sala.estado === 'erro' ? `${esc(sala.erro)} (${navegador})` : 'Ligue o celular do apresentador a uma caixa de som. Todos no mesmo Wi-Fi.'}</p>${sala.estado === 'erro' ? '<button class="bt cheio" data-a="abrir">Tentar de novo</button>' : ''}</footer></section>`;
     return;
   }
   if (e.fase === 'fim') {
@@ -134,6 +134,8 @@ function pintar() {
 setInterval(() => motor.tick(), 20);
 (function q() { pintar(); requestAnimationFrame(q); })();
 setInterval(transmitir, 2000);
+setInterval(() => sala.estado === 'erro' && typeof RTCPeerConnection !== 'undefined' && sala.abrir(), 12000);
+const navegador = (navigator.userAgent.match(/(Chrome|Firefox|Version)\/\d+/) ?? ['navegador desconhecido'])[0].replace('/', ' ');
 
 document.addEventListener('click', (ev) => {
   som.iniciar(); const a = ev.target.closest('[data-a]')?.dataset.a;

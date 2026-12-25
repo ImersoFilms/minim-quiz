@@ -7,7 +7,7 @@
 <link rel="icon" href="../icones/icone.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../css/app.css">
 <style>
-.portas { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 2); min-height: 0; }
+.portas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--u) * 2); min-height: 0; }
 .porta { border-radius: calc(var(--u) * 2.4); padding: calc(var(--u) * 2); display: grid; grid-template-rows: auto 1fr auto; gap: calc(var(--u) * 1.4); min-height: 0; background: var(--cinza); transition: transform .12s; }
 .porta.azul { background: var(--azul); color: var(--sobre-azul); } .porta.laranja { background: var(--laranja); color: var(--sobre-laranja); } .porta.on { transform: scale(.97); }
 .porta input, .porta h2 { background: none; border: 0; border-radius: 0; padding: 0; font-size: 2em; font-weight: 850; letter-spacing: -.025em; color: inherit; width: 100%; }
@@ -20,12 +20,22 @@
 .jogo[data-fase=tocando] .cup { animation: pulsa .5s ease-in-out infinite alternate; } @keyframes pulsa { to { r: 42px; } }
 @media (orientation: portrait) { .portas { grid-template-columns: 1fr; } .casa { min-height: 60vw; } .m .centro { grid-template-columns: 1fr; } .m .relogio { width: 60vw; } }
 .m .meio .bt { justify-self: center; }
+/* navegadores antigos de TV */
+@supports not (width: 1cqw) { .casa .qr { width: calc(var(--u) * 24); max-width: 100%; padding: calc(var(--u) * 1.1); border-radius: calc(var(--u) * 1.6); } }
+@supports not (width: min(1px, 2px)) { :root { --u: 1vw; } }
+@supports not (inset: 0) { #palco, #tela, .tinta, .folha, .jogo, .fim, .relogio svg { top: 0; right: 0; bottom: 0; left: 0; } }
+@supports not (aspect-ratio: 1) { .m .relogio { height: calc(var(--u) * 34); } .m.com .relogio { height: calc(var(--u) * 20); } .ganho .bola { margin-right: .3em; } }
 </style>
 </head>
 <body>
-<div id="palco" data-tinta="nenhuma"><div class="tinta azul" aria-hidden="true"></div><div class="tinta laranja" aria-hidden="true"></div><main id="tela"></main></div>
+<div id="palco" data-tinta="nenhuma"><div class="tinta azul" aria-hidden="true"></div><div class="tinta laranja" aria-hidden="true"></div><main id="tela"><p id="carga" style="padding:2em;font-size:2em">Carregando o jogo…</p></main></div>
 <div id="avisos" role="status" aria-live="polite"></div>
+<script>
+window.globalThis = window.globalThis || window; window.MINIM_VENDOR = '../vendor/';
+if (!Object.fromEntries) Object.fromEntries = function (l) { var o = {}; Array.from(l).forEach(function (p) { o[p[0]] = p[1]; }); return o; };
+window.onerror = function (m, a, l) { var c = document.getElementById('carga'); if (c) c.textContent = 'Este navegador não abriu o jogo. Mande uma foto desta tela: ' + m + ' (' + l + ') ' + navigator.userAgent; };
+</script>
 <script src="../vendor/qrcode.js"></script>
-<script type="module" src="app.js?v=9"></script>
+<script src="tv.js?v=12"></script>
 </body>
 </html>

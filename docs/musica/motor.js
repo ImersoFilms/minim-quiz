@@ -7,7 +7,7 @@ const porTime = (f) => ({ azul: f(), laranja: f() });
 export class Motor {
   constructor({ agora = () => performance.now(), nomes, estado } = {}) {
     this.agora = agora; this.ouvintes = new Set(); this.janela = 150;
-    this.e = estado ? structuredClone(estado) : { fase: 'lobby', nomes: nomes ?? { azul: 'Azul', laranja: 'Laranja' }, placar: porTime(() => 0), acertos: porTime(() => 0), total: 10, numero: 0 };
+    this.e = estado ? JSON.parse(JSON.stringify(estado)) : { fase: 'lobby', nomes: nomes ?? { azul: 'Azul', laranja: 'Laranja' }, placar: porTime(() => 0), acertos: porTime(() => 0), total: 10, numero: 0 };
     this.e.eliminadas ??= [];
     if (!estado) this.limpar();
     else if (['tocando', 'arbitrando', 'resposta'].includes(this.e.fase)) { this.e.fase = 'espera'; this.e.desde = null; this.e.buzz = {}; this.e.vez = null; this.e.timer = null; }
