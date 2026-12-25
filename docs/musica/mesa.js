@@ -15,9 +15,9 @@ const manda = (acao, x = {}) => conn?.open && conn.send({ acao, ...x });
 const erro = (t) => { const e = $('#erro'); e.hidden = !t; e.textContent = t ?? ''; clearTimeout(erro.x); if (t) erro.x = setTimeout(() => (e.hidden = true), 7000); };
 
 // ---------- vídeo ----------
-const arrumar = (t) => String(t ?? '').replace(/\s*[([][^)\]]*(oficial|official|v[ií]deo|video|clipe|[aá]udio|audio|lyric|letra|hd|4k|remaster)[^)\]]*[)\]]/gi, '').replace(/\s+/g, ' ').trim();
+const arrumar = (t) => { const b = String(t ?? ''), c = b.replace(/\([^()]*\)|\[[^\]]*\]/g, ' ').replace(/\b(clipe|v[ií]deo|[aá]udio) oficial\b|\b(ao vivo|legendado|com letra|full hd|hd|hq|4k)\b(?=\W*$)/gi, ' ').replace(/[\s\-–—|]+$/, ''); return (c.trim() || b).replace(/\s+/g, ' ').trim(); };
 function separar(titulo, autor) {
-  const bruto = arrumar(titulo), p = bruto.split(/\s+[-–—]\s+/), canal = String(autor ?? '').replace(/\s*-\s*Topic$|VEVO$/i, '');
+  const bruto = arrumar(titulo), p = bruto.split(/\s+[-–—|]\s+/), canal = String(autor ?? '').replace(/\s*-\s*Topic$|VEVO$/i, '');
   return p.length > 1 ? { a: p[0], t: p.slice(1).join(' - ') } : { t: bruto, a: canal };
 }
 // Alternativas erradas: de outras músicas da mesma lista; sem os títulos, das músicas prontas
