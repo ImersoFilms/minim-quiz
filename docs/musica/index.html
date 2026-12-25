@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qual é a música? MINIM. Quiz</title>
+<link rel="icon" href="../icones/icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../css/app.css">
+<style>
+.portas { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 2); min-height: 0; }
+.porta { border-radius: calc(var(--u) * 2.4); padding: calc(var(--u) * 2); display: grid; grid-template-rows: auto 1fr auto; gap: calc(var(--u) * 1.4); min-height: 0; background: var(--cinza); transition: transform .12s; }
+.porta.azul { background: var(--azul); color: var(--sobre-azul); } .porta.laranja { background: var(--laranja); color: var(--sobre-laranja); } .porta.on { transform: scale(.97); }
+.porta input, .porta h2 { background: none; border: 0; border-radius: 0; padding: 0; font-size: 2em; font-weight: 850; letter-spacing: -.025em; color: inherit; width: 100%; }
+.casa { min-height: 0; display: grid; place-items: center; container-type: size; } .casa .qr { width: min(100cqw, 100cqh); padding: 5%; border-radius: 8%; } .casa strong { font-size: 2.4em; letter-spacing: -.03em; } .porta p { font-weight: 600; min-height: 2.5em; }
+.jogo.m { grid-template-rows: auto 1fr; } .m .centro { grid-template-columns: 1fr calc(var(--u) * 34); } .m .relogio output { font-size: calc(var(--u) * 11.5); } .m .relogio output.palavra { font-size: calc(var(--u) * 4); }
+.frase { font-size: calc(var(--u) * var(--tam, 9)); font-weight: 900; letter-spacing: -.035em; line-height: .92; text-wrap: balance; overflow-wrap: anywhere; }
+.sub { font-size: calc(var(--u) * 3); font-weight: 650; letter-spacing: -.02em; line-height: 1.15; min-height: 1.2em; }
+.jogo[data-fase=tocando] .cup { animation: pulsa .5s ease-in-out infinite alternate; } @keyframes pulsa { to { r: 42px; } }
+@media (orientation: portrait) { .portas { grid-template-columns: 1fr; } .casa { min-height: 60vw; } .m .centro { grid-template-columns: 1fr; } .m .relogio { width: 60vw; } }
+</style>
+</head>
+<body>
+<div id="palco" data-tinta="nenhuma"><div class="tinta azul" aria-hidden="true"></div><div class="tinta laranja" aria-hidden="true"></div><main id="tela"></main></div>
+<div id="avisos" role="status" aria-live="polite"></div>
+<script src="../vendor/qrcode.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

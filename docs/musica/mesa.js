@@ -1,0 +1,138 @@
+// Celular do apresentador: mostra e toca o vídeo do YouTube, e comanda a TV.
+import { PEER, PREFIXO_SALA } from '../js/opcoes.js';
+import { carregarPeer } from '../js/sala.js';
+import { embaralhar } from '../js/banco.js';
+import { LISTA } from './lista.js';
+
+const $ = (s) => document.querySelector(s), q = new URLSearchParams(location.hash.slice(1));
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const ler = (k, p) => { try { return JSON.parse(localStorage.getItem('mq.mesa.' + k)) ?? p; } catch { return p; } }, por = (k, v) => { try { localStorage.setItem('mq.mesa.' + k, JSON.stringify(v)); } catch { /* sem espaço */ } };
+let est = null, conn = null, peer = null, recusado = false, player = null, pronto = false, fase = null, somTocando = false;
+let fila = ler('fila', []), pos = ler('pos', 0), carregado = null, montando = false;
+const op = { genero: 'tudo', total: 10, inicio: 0, links: '', ...ler('op', {}) };
+const atual = () => fila[pos % Math.max(1, fila.length)];
+const manda = (acao, x = {}) => conn?.open && conn.send({ acao, ...x });
+const erro = (t) => { const e = $('#erro'); e.hidden = !t; e.textContent = t ?? ''; clearTimeout(erro.x); if (t) erro.x = setTimeout(() => (e.hidden = true), 7000); };
+
+// ---------- vídeo ----------
+const arrumar = (t) => String(t ?? '').replace(/\s*[([][^)\]]*(oficial|official|v[ií]deo|video|clipe|[aá]udio|audio|lyric|letra|hd|4k|remaster)[^)\]]*[)\]]/gi, '').replace(/\s+/g, ' ').trim();
+function dados() {
+  const m = atual() ?? {}; if (m.t) return { t: m.t, a: m.a ?? '' };
+  let d = {}; try { d = player.getVideoData?.() ?? {}; } catch { /* ainda carregando */ }
+  if (d.video_id && d.video_id !== m.id) d = {};
+  const bruto = arrumar(d.title), p = bruto.split(/\s+[-–—]\s+/), canal = String(d.author ?? '').replace(/\s*-\s*Topic$|VEVO$/i, '');
+  return p.length > 1 ? { a: p[0], t: p.slice(1).join(' - ') } : { t: bruto || 'Veja o título no vídeo', a: canal };
+}
+function carregar() { const m = atual(); if (!pronto || !m) return; carregado = m.id; somTocando = false; player.cueVideoById({ videoId: m.id, startSeconds: Number(op.inicio) || 0 }); }
+function adiante() { pos++; if (pos >= fila.length) { fila = embaralhar(fila); pos = 0; } por('fila', fila); por('pos', pos); carregar(); }
+globalThis.onYouTubeIframeAPIReady = () => {
+  player = new YT.Player('player', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, origin: location.origin }, events: {
+    onReady() { pronto = true; if (est?.jogo && !['lobby', 'fim'].includes(est.jogo.fase)) carregar(); desenhar(true); },
+    onStateChange({ data }) {
+      if (montando) return;
+      if (data === 1) { somTocando = true; if (['resposta', 'arbitrando'].includes(fase)) return player.pauseVideo(); if (fase === 'espera') manda('tocando'); }
+      if (data === 2 || data === 0) { somTocando = false; if (fase === 'tocando') manda('parou'); }
+      desenhar(true);
+    },
+    onError({ data }) {
+      if (montando) return;
+      if (data === 153) return erro('O YouTube recusou o player nesta página. Abra o link no Chrome, fora de outros apps.');
+      if (fila.length <= 1) return erro('Este vídeo não toca fora do YouTube. Escolha outra lista.');
+      erro('Esse vídeo não toca fora do YouTube. Já troquei por outro.'); fila.splice(pos, 1); if (pos >= fila.length) pos = 0; por('fila', fila); por('pos', pos); carregar(); desenhar(true);
+    },
+    onAutoplayBlocked() { erro('Toque no play do próprio vídeo para começar.'); },
+  } });
+};
+const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => erro('O YouTube não carregou. Verifique a internet.'); document.head.append(s);
+
+async function montarFila() {
+  const txt = op.links.trim();
+  if (!txt) return embaralhar(LISTA.filter(m => op.genero === 'tudo' || m.g === op.genero));
+  const listas = [...txt.matchAll(/[?&]list=([\w-]+)/g)].map(m => m[1]).filter(x => !/^RD/.test(x));
+  const ids = [...txt.matchAll(/(?:[?&]v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/g)].map(m => m[1]);
+  let todos = listas.length ? [] : ids;
+  for (const list of listas) {
+    montando = true;
+    player.cuePlaylist({ listType: 'playlist', list });
+    for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 250)); const l = player.getPlaylist?.(); if (l?.length && player.getPlaylistId?.() !== undefined ? player.getPlaylistId() === list || i > 8 : l?.length) { todos.push(...l); break; } }
+    montando = false;
+  }
+  if (!todos.length) todos = ids;
+  if (!todos.length) throw new Error('Não achei músicas nesse link. A playlist precisa ser pública ou não listada.');
+  return embaralhar([...new Set(todos)].map(id => LISTA.find(m => m.id === id) ?? { id }));
+}
+
+// ---------- telas ----------
+let chave = '';
+function desenhar(forca) {
+  if (!est) return;
+  const j = est.jogo, k = JSON.stringify([j, est.times, pronto, somTocando, pos, op.genero, op.total, op.inicio]);
+  if (!forca && k === chave) return; chave = k;
+  const n = est.nomes, meio = $('#meio');
+  if (j.fase === 'lobby' || j.fase === 'fim') {
+    if (document.activeElement?.id === 'links') return;
+    const chip = (c, v, r) => `<button data-op="${c}" data-v="${v}" aria-pressed="${String(op[c]) === String(v)}">${r}</button>`;
+    meio.innerHTML = `<h1>${j.fase === 'fim' ? 'Fim de jogo. Outra?' : 'Monte a partida'}</h1><p class="q">${esc(n.azul)}: ${est.times.azul ? 'conectado' : 'sem celular'}. ${esc(n.laranja)}: ${est.times.laranja ? 'conectado' : 'sem celular'}.</p>
+      <b>Lista pronta</b><div class="chips">${chip('genero', 'tudo', 'Misturado')}${chip('genero', 'br', 'Brasil')}${chip('genero', 'inter', 'Internacional')}</div>
+      <label><b>Ou use as suas</b><textarea id="links" placeholder="Cole o link de uma playlist do YouTube, ou vários links de vídeos">${esc(op.links)}</textarea></label>
+      <b>Quantas músicas</b><div class="chips">${[5, 10, 15, 20].map(x => chip('total', x, x)).join('')}</div>
+      <b>Começar o trecho</b><div class="chips">${chip('inicio', 0, 'Do início')}${chip('inicio', 45, 'Aos 45 s')}</div>
+      <button class="g" data-a="comecar" ${pronto ? '' : 'disabled'}>${pronto ? 'Começar' : 'Carregando o YouTube…'}</button>`;
+    return;
+  }
+  const m = dados(), bt = (a, r, c = '', x = '') => `<button class="${c}" data-a="${a}" ${x}>${r}</button>`;
+  const principal = j.fase === 'espera' ? bt('tocar', j.fora.length ? 'Continuar a música' : 'Tocar', 'g') : ['tocando', 'arbitrando'].includes(j.fase) ? bt('pausar', 'Pausar', 'g')
+    : j.fase === 'resposta' ? `<div class="duas">${bt('certa', 'Certa', 'sim')}${bt('errada', 'Errada', 'nao')}</div>` : bt('proxima', j.numero >= j.total && j.placar.azul !== j.placar.laranja ? 'Ver o resultado' : 'Próxima música', 'g');
+  const st = { espera: 'Pronto para tocar', tocando: 'Valendo o buzz', arbitrando: 'Valendo o buzz', resposta: `${n[j.vez]} responde, valendo ${j.valor}${j.tempo ? '. Tempo esgotado' : ''}`, revelacao: 'Resposta na TV' }[j.fase];
+  meio.innerHTML = `<div><p class="q">${j.numero > j.total ? 'Desempate' : `Música ${j.numero} de ${j.total}`}. ${esc(st)}</p><h1>${esc(m.t)}</h1><p>${esc(m.a)}</p></div>${principal}
+    ${j.fase !== 'revelacao' ? `<div class="duas">${bt('revelar', 'Ninguém sabe')}${bt('trocar', 'Trocar música')}</div>${['espera', 'tocando'].includes(j.fase) ? bt('pular15', 'Avançar 15 s no trecho') : ''}` : ''}
+    ${['azul', 'laranja'].map(t => `<div class="pl ${t}"><span>${esc(n[t])}: ${j.placar[t]}</span><button data-t="${t}" data-d="-50">−50</button><button data-t="${t}" data-d="50">+50</button></div>`).join('')}
+    ${bt('encerrar', 'Encerrar partida')}`;
+}
+function receber(d) {
+  if (d.tipo === 'recusado') { recusado = true; $('#meio').innerHTML = '<h1>Código antigo</h1><p>Leia de novo o QR code do apresentador na TV.</p>'; return; }
+  const antes = fase; est = d; fase = d.jogo.fase;
+  if (pronto && fase !== antes) {
+    if (['arbitrando', 'resposta', 'fim', 'lobby'].includes(fase)) player.pauseVideo?.();
+    if (fase === 'espera' && d.jogo.retomar && antes === 'resposta') player.playVideo();       // o outro time ouve mais um pouco
+    if (fase === 'revelacao') player.playVideo();
+    if (fase === 'espera' && !antes) carregar();
+  }
+  desenhar();
+}
+addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
+  if (b.dataset.op) { op[b.dataset.op] = b.dataset.op === 'genero' ? b.dataset.v : Number(b.dataset.v); if (b.dataset.op === 'genero') { op.links = ''; } por('op', op); return desenhar(true); }
+  if (b.dataset.d) return manda('ajustar', { time: b.dataset.t, delta: Number(b.dataset.d) });
+  navigator.vibrate?.(15); const musica = dados();
+  switch (a) {
+    case 'comecar':
+      op.links = $('#links')?.value ?? ''; por('op', op); b.disabled = true; b.textContent = 'Montando a lista…';
+      try { fila = await montarFila(); pos = 0; por('fila', fila); por('pos', 0); carregar(); manda('comecar', { total: op.total }); } catch (x) { montando = false; erro(x.message); desenhar(true); }
+      break;
+    case 'tocar': if (carregado !== atual()?.id) carregar(); player.playVideo(); if (somTocando) manda('tocando'); break;
+    case 'pausar': player.pauseVideo(); break;
+    case 'pular15': player.seekTo((player.getCurrentTime?.() ?? 0) + 15, true); break;
+    case 'certa': case 'errada': case 'revelar': manda(a, { musica }); break;
+    case 'proxima': player.pauseVideo(); manda('proxima'); adiante(); break;
+    case 'trocar': player.pauseVideo(); manda('trocar'); adiante(); desenhar(true); break;
+    case 'encerrar': if (b.dataset.certeza) manda('encerrar'); else { b.dataset.certeza = 1; b.textContent = 'Toque de novo para encerrar'; } break;
+  }
+});
+addEventListener('input', (e) => { if (e.target.id === 'links') { op.links = e.target.value; por('op', op); } });
+
+// ---------- conexão ----------
+function ligar() {
+  if (recusado) return;
+  const c = conn = peer.connect(PREFIXO_SALA + q.get('sala'), { reliable: true, serialization: 'json', metadata: { papel: 'apresentador', chave: q.get('chave') } });
+  c.on('data', receber);
+  setTimeout(() => { if (c === conn && !c.open) { c.close(); ligar(); } }, 7000);
+  c.on('close', () => { if (c === conn && !recusado) { conn = null; erro('Reconectando com a TV…'); setTimeout(ligar, 1500); } });
+}
+const acesa = () => navigator.wakeLock?.request('screen').catch(() => {}); addEventListener('pointerdown', acesa, { once: true }); document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && acesa());
+try {
+  await carregarPeer(); peer = new Peer({ ...PEER, debug: 0 }); peer.on('open', () => conn?.open || ligar());
+  peer.on('disconnected', () => setTimeout(() => !peer.destroyed && peer.disconnected && peer.reconnect(), 1500));
+  peer.on('error', (e) => { if (e.type === 'peer-unavailable') { erro('Não achei a TV. Confira se o jogo está aberto nela.'); setTimeout(ligar, 3000); } else if (!conn?.open) erro('Não conectou. Verifique a internet deste celular.'); });
+} catch (e) { erro(e.message); }
+globalThis.mesa = { get fila() { return fila; }, get pos() { return pos; }, get player() { return player; }, get est() { return est; } };

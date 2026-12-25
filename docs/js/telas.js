@@ -16,6 +16,7 @@ export function inicio({ nomes, salva, estados }) {
       <h1>MINIM.<br>Quiz</h1>
       <nav>
         ${salva ? `<button class="bt cheio grande" data-a="continuar">Continuar partida</button><button class="bt" data-a="configurar">Nova partida</button>` : `<button class="bt cheio grande" data-a="configurar">Nova partida</button>`}
+        <a class="bt" href="musica/" style="text-decoration:none;color:inherit;display:inline-flex;align-items:center">Qual é a música?</a>
         <button class="bt" data-a="controles">Controles</button>
         <button class="bt" data-a="editor">Perguntas</button>
         <button class="bt" data-a="ajustes">Som e tela</button>
