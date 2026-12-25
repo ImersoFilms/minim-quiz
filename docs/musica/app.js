@@ -71,6 +71,7 @@ function luzes(so) {
 }
 motor.ouvir((tipo, d, e) => {
   if (tipo === 'fase') {
+    if (d.fase === 'tocando') codigos = false;
     luzes(); if (d.fase === 'espera' && !e.retomar) som.tocar('abre');
     if (d.fase === 'revelacao' && e.resultado) luz(e.resultado.time, montar.fx(FX.ACERTO, { duracao: 2700 }));
   }
